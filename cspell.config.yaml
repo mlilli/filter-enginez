@@ -150,7 +150,7 @@ words:
   # named in three packages. `rehydrate`/`rehydration` are already known; the agent noun is not.
   - rehydrator
   # `smol-toml` — the TOML parser markdownlint-cli2 depends on. A package name, so it appears in
-  # SECURITY.md's accepted-advisories table and pnpm-workspace.yaml's audit notes. The allowlist case
+  # SECURITY.md's retired advisories and pnpm-workspace.yaml's audit notes. The allowlist case
   # exactly: a real library whose name is not a word.
   - smol
   # `katex` — the TeX math renderer reached transitively via

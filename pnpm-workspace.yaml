@@ -55,9 +55,8 @@ allowBuilds:
 #
 # ── Exemptions: `minimumReleaseAgeExclude` ──
 #
-# Nothing in this lockfile needs one, so there is no list. Dependabot SECURITY updates skip its
-# cooldown, but not this quarantine, so a security fix younger than 7 days is refused like any other
-# young version. The way through is to exempt that ONE version:
+# Dependabot SECURITY updates skip its cooldown, but not this quarantine, so a security fix younger
+# than 7 days is refused like any other young version. The way through is to exempt that ONE version:
 #
 #   minimumReleaseAgeExclude:
 #     # GHSA-xxxx-xxxx-xxxx: fixed in 1.2.3
@@ -69,6 +68,11 @@ allowBuilds:
 # the same test rejects one. Delete the entry once the lockfile has moved past that version or the
 # version is older than 7 days. SECURITY.md → "Dependency release age" has the whole procedure.
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  # GHSA-ghv9-86vm-4v8m (cross-spawn, critical: command injection on Windows when spawning batch files): fixed in
+  # 7.1.0, published 2026-11-28 18:48 UTC. eslint depends on cross-spawn ^7.0.6. Delete this entry after
+  # 2026-12-05 18:48 UTC, when 7.1.0 is older than the quarantine.
+  - 'cross-spawn@7.1.0'
 
 # ─── Security remediation — force patched transitive versions ──────────────────────────────────────
 # Every advisory `pnpm audit` reports against this tree is in DEV TOOLING — none touch the runtime deps
@@ -112,8 +116,8 @@ minimumReleaseAge: 10080
 # 🟢 Each cap is the NEXT major above the installed version, and each floor is the resolved version,
 # so the bounds are lockfile-neutral BY CONSTRUCTION: the tree satisfies every one. The advisory floors
 # are recorded here rather than in the ranges, because a floor below the installed version only reads
-# as precision — `esbuild >=0.28.1`, `postcss >=8.5.18`, `linkify-it >=5.0.2`. `markdown-it` and `re2js` are the
-# exceptions: their floors are the advisory fixes themselves (see their notes below).
+# as precision — `esbuild >=0.28.1`, `postcss >=8.5.18`, `linkify-it >=5.0.2`. `markdown-it` is the exception: its
+# floor is the advisory fix itself (see its note below).
 # ⚠ `esbuild`'s cap is `<0.29.0`, not `<1.0.0`: in 0.x the MINOR is the breaking boundary, so a `<1`
 # cap on a 0.x package is not a cap at all.
 #
@@ -153,34 +157,6 @@ minimumReleaseAge: 10080
 # repository, whose workspace carries the same cap for both. The cap stays here because msw needs
 # `>=1.1.1` and nothing here may float to 2.x.
 #
-# ── `smol-toml` ────────────────────────────────────────────────────────────────────────────────────
-#
-# **`smol-toml`** is overridden for GHSA-r4xh-jqrq-34v2 (quadratic `parse()`). Upstream comes FIRST, as for
-# every advisory here: `markdownlint-cli2@0.23.3` is the LATEST published version and pins `smol-toml: "1.8.0"`
-# EXACTLY (verified 2026-10-07), so there is no bump to reach for — an override is the only remediation that
-# changes the installed tree.
-#
-# 🟢 It is the safest possible override: within-minor (1.8.0 -> 1.9.0), and `smol-toml@1.9.0` also arrives via
-# `cspell-config-lib`, so the version is proven to install here and the pin dedupes two copies to one rather than
-# introducing anything.
-#
-# ⚠ Chosen over simply accepting the advisory even though the vulnerable code is unreachable here — this repo has
-# **no TOML file at all**, so `markdownlint-cli2` never calls `smol-toml.parse()`. That reachability argument is the
-# fragile one: it holds only until someone adds a `.markdownlint.toml`, and it would hold silently wrong from that
-# moment. Removing the vulnerable code from the tree does not depend on nobody doing that later.
-#
-# ⚠ THIS OVERRIDE IS DOING REAL WORK even though no ignore entry mentions it. Deleting it restores
-# markdownlint-cli2's exact `1.8.0` pin and the advisory comes straight back. Retire the override only when
-# markdownlint-cli2 moves past 1.8.0 upstream.
-#
-# ── `re2js` ────────────────────────────────────────────────────────────────────────────────────────
-#
-# **`re2js`** is overridden for GHSA-gg6h-894w-4m9c (quadratic-time lookbehind matching, patched in 2.8.7), for the
-# same reason as `smol-toml`: `markdownlint@0.42.0` is the LATEST published version and pins `re2js: "2.8.6"` EXACTLY
-# (verified 2026-11-05), so no bump reaches the fix. markdownlint compiles its own rules' patterns with re2js, so the
-# override moves a library markdownlint really runs; it stays inside the 2.x major, and `pnpm lint:markdown` is the
-# check that markdownlint still works on it. Retire the override when markdownlint moves past 2.8.6 upstream.
-#
 # ── `markdown-it` ──────────────────────────────────────────────────────────────────────────────────
 #
 # The floor is 15.0.3, the release that fixes GHSA-gfr2-rv44-r23c and GHSA-vfgh-jcmw-g37q (quadratic-time parsing of
@@ -206,8 +182,6 @@ overrides:
   cookie: '>=0.7.0 <2.0.0'
   linkify-it: '>=6.1.0 <7.0.0'
   markdown-it: '>=15.0.3 <16.0.0'
-  re2js: '>=2.9.1 <3.0.0'
-  smol-toml: '>=1.9.0 <2.0.0'
   'brace-expansion@^5.0.0': '>=5.0.8 <6.0.0'
 
 # ─── Accepted / false-positive advisories (kept out of `pnpm audit` noise) ─────────────────────────
@@ -256,16 +230,16 @@ overrides:
 #
 #   - GHSA-mrhx-c7xc-m3w5 (zod), GHSA-gg6h-894w-4m9c (re2js), GHSA-gfr2-rv44-r23c + GHSA-vfgh-jcmw-g37q (markdown-it)
 #     — fixed in this tree. zod's dependents (`eslint-plugin-react-hooks`, `@eslint-react/shared`) accept `^4.0.0`, so
-#     the lockfile alone moves it past 4.6.6; re2js and markdown-it are the overrides above.
+#     the lockfile alone moves it past 4.6.6; markdownlint 0.42.2 depends on re2js 2.9.1 itself; markdown-it is the
+#     override above.
 #
-#   - GHSA-mh99-v99m-4gvg (brace-expansion) and GHSA-r4xh-jqrq-34v2 (smol-toml) — the `overrides` above remove every
-#     vulnerable copy (brace-expansion resolves to 5.x past `5.0.6`; smol-toml to `1.9.0` only), so pnpm's
-#     resolved-version audit has nothing to report and an ignore would suppress NOTHING. The overrides are the
-#     remediation; see the `smol-toml` note above before touching that one.
+#   - GHSA-mh99-v99m-4gvg (brace-expansion) and GHSA-r4xh-jqrq-34v2 (smol-toml) — fixed in this tree, so pnpm's
+#     resolved-version audit has nothing to report and an ignore would suppress NOTHING. The `brace-expansion` override
+#     above moves its v5 line past `5.0.6`; markdownlint-cli2 0.24.2 depends on smol-toml 1.9.1 itself.
 #
 #   - GHSA-52cp-r559-cp3m + GHSA-h67p-54hq-rp68 (js-yaml) and GHSA-7w5x-hrqm-74c2 (smol-toml) — fixed upstream.
-#     **markdownlint-cli2 0.23.3 depends on js-yaml 5.4.1**, outside the vulnerable `>=4.0.0 <4.3.2` range entirely,
-#     and on smol-toml 1.8.0, which clears GHSA-7w5x-hrqm-74c2. One devDependency bump covers all three — which is
+#     **markdownlint-cli2 0.24.2 depends on js-yaml 5.5.0**, outside the vulnerable `>=4.0.0 <4.3.2` range entirely,
+#     and on smol-toml 1.9.1, which clears GHSA-7w5x-hrqm-74c2. A devDependency bump covered all three — which is
 #     why upstream comes before `overrides`.
 #
 #   - GHSA-hp3w-g68c-fv3c (sprintf-js) — gone upstream. Its only path was `@changesets/cli` 2.x, through

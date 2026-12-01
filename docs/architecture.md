@@ -2332,6 +2332,11 @@ preset other than `'all-time'` without `today`. `deserialize` makes the same che
 that stores a day-mode preset also stores the day it counted from: set `today` again when the view is applied, or "this
 month" stays the month it was saved in.
 
+`rule instanceof DateRangeRule` narrows `rule.config` to `DateRangeConfig`, either mode's config, rather than `any`, the
+type TypeScript gives a generic class through `instanceof`: the class declares a static `[Symbol.hasInstance]` with a
+type predicate. The check itself is the built-in one, and a subclass narrows to the subclass. `config.mode` tells the
+two modes apart.
+
 #### `HierarchicalRule`
 
 <!-- excerpt: packages/core/src/rules/HierarchicalRule.ts#hierarchical-rule -->

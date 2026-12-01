@@ -142,6 +142,22 @@ export class DateRangeRule<C extends DateRangeConfig = DateRangeRuleConfig> exte
 	 */
 	static override readonly ruleTypeName = 'DateRangeRule';
 
+	/**
+	 * `x instanceof DateRangeRule` narrows `x` to `DateRangeRule<DateRangeConfig>`, whose `config` is
+	 * either mode's config. Without this, TypeScript narrows a generic class to `DateRangeRule<any>`,
+	 * and `config` is `any`. A subclass narrows to the subclass. The check is the built-in one: an
+	 * instance of this class or a subclass, by prototype chain.
+	 *
+	 * @param value - The value on the left of `instanceof`
+	 * @returns Whether `value` is an instance of this class or a subclass
+	 */
+	static override [Symbol.hasInstance]<T extends DateRangeRule<DateRangeConfig>>(
+		this: abstract new (...args: never[]) => T,
+		value: unknown,
+	): value is T {
+		return Function.prototype[Symbol.hasInstance].call(this, value);
+	}
+
 	override action: FilterRuleAction = (item, rule): boolean => {
 		const cfg: DateRangeConfig = (rule as DateRangeRule<DateRangeConfig>).config;
 		const fieldValue = this.getFieldValue(item);

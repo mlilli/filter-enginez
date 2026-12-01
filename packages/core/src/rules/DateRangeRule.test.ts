@@ -11,13 +11,16 @@
  * present vs absent), a `null` bound reviving as open, a Unix-ms bound, the rejection of a bound
  * that is not a date (unparseable string, wrong type), and the `'<function>'` field branch. Every
  * `resolvePreset` case is checked via the exported helper. Day mode, `timeZone`, and the config
- * checks are in `./DateRangeRule.day.test.ts`.
+ * checks are in `./DateRangeRule.day.test.ts`. `instanceof` is checked at run time and for the type it
+ * narrows to: either mode's config, and a subclass's own type.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { FilterEngineRuleError } from '../errors/index.js';
-import { DateRangeRule, resolvePreset } from './DateRangeRule.js';
+import { type DateRangeConfig, type DateRangeDayConfig, DateRangeRule, resolvePreset } from './DateRangeRule.js';
+import { type FilterRule } from './FilterRule.js';
+import { RangeRule } from './RangeRule.js';
 
 describe('DateRangeRule', () => {
 	describe('action with absolute bounds', () => {
@@ -250,6 +253,43 @@ describe('DateRangeRule', () => {
 			expect((start as Date).getMonth()).toBe(0);
 			expect((start as Date).getDate()).toBe(1);
 			expect((start as Date).getFullYear()).toBe(new Date().getFullYear());
+		});
+	});
+
+	describe('instanceof', () => {
+		class DayRule extends DateRangeRule<DateRangeDayConfig> {
+			readonly label = 'day';
+		}
+
+		const dateRule: FilterRule = new DateRangeRule('listedAt', { preset: 'last-7-days' });
+		const dayRule: FilterRule = new DayRule('postedOn', { end: '2026-11-30', mode: 'day', start: '2026-11-01' });
+
+		it('holds for the class and its subclasses, as the built-in check does', () => {
+			expect(dateRule instanceof DateRangeRule).toBe(true);
+			expect(dayRule instanceof DateRangeRule).toBe(true);
+			expect(dayRule instanceof DayRule).toBe(true);
+			expect(dateRule instanceof DayRule).toBe(false);
+			expect(new RangeRule('price', { max: 10, min: 0 }) instanceof DateRangeRule).toBe(false);
+			expect({ config: { preset: 'last-7-days' }} instanceof DateRangeRule).toBe(false);
+		});
+
+		it('narrows config to either mode, not any', () => {
+			if (!(dateRule instanceof DateRangeRule)) {
+				throw new Error('not a DateRangeRule');
+			}
+
+			expectTypeOf(dateRule.config).toEqualTypeOf<DateRangeConfig>();
+			expect(dateRule.config).toEqual({ preset: 'last-7-days' });
+		});
+
+		it('narrows a subclass to the subclass', () => {
+			if (!(dayRule instanceof DayRule)) {
+				throw new Error('not a DayRule');
+			}
+
+			expectTypeOf(dayRule).toEqualTypeOf<DayRule>();
+			expectTypeOf(dayRule.config).toEqualTypeOf<DateRangeDayConfig>();
+			expect(dayRule.label).toBe('day');
 		});
 	});
 });

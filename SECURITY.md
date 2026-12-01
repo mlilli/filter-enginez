@@ -118,8 +118,8 @@ the same reason: it resolves to `1.1.21` / `5.0.12`, with no reference to the vu
 The rule that follows: **an override that fully patches the tree needs no ignore at all.** An ignore is for exactly two
 cases — no fix exists, or the vulnerable copy survives on a path an override cannot reach.
 
-The `smol-toml` **override** stays and is doing real work: removing it restores `markdownlint-cli2`'s exact `1.8.0` pin,
-and the advisory returns. Retire it only when `markdownlint-cli2` moves past `1.8.0` upstream.
+The `smol-toml` override itself was retired on 2026-11-30: `markdownlint-cli2` 0.24.2 depends on `smol-toml@1.9.1`, past
+the fix.
 
 **Retired 2026-10-04:** `GHSA-52cp-r559-cp3m` and `GHSA-h67p-54hq-rp68` (both `js-yaml`, via
 `markdownlint-cli2 > js-yaml`). They were accepted because the patched `js-yaml >=4.3.0` dropped the default ESM export
