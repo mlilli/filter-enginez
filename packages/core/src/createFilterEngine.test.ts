@@ -39,20 +39,20 @@ describe('createFilterEngine', () => {
 	});
 
 	it('threads acceleration.bitmap through to the bitmap index', () => {
-		const engine = createFilterEngine<Item>({ acceleration: { bitmap: 'off' }});
+		const engine = createFilterEngine<Item>({ acceleration: { bitmap: 'off' } });
 
 		expect(engine.bitmapIndex).toBeDefined();
 	});
 
 	it('threads a devtools config through to the devtools surface', () => {
-		const engine = createFilterEngine<Item>({ devtools: { enabled: false }});
+		const engine = createFilterEngine<Item>({ devtools: { enabled: false } });
 
 		expect(engine.devtools).toBeDefined();
 	});
 
 	it('applies an initial JSON config via loadConfig', () => {
 		const config: FilterEngineConfig = {
-			rules: [{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' }}],
+			rules: [{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' } }],
 			version: CURRENT_CONFIG_VERSION,
 		};
 		const engine = createFilterEngine<Item>({ config });

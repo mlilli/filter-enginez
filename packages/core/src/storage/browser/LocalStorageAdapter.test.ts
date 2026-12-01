@@ -51,9 +51,9 @@ describe('LocalStorageAdapter', () => {
 	it('load JSON-parses a stored value on hit', () => {
 		const adapter = new LocalStorageAdapter('app');
 
-		adapter.save('filters', { a: 1, b: [2, 3]});
+		adapter.save('filters', { a: 1, b: [2, 3] });
 
-		expect(adapter.load('filters')).toEqual({ a: 1, b: [2, 3]});
+		expect(adapter.load('filters')).toEqual({ a: 1, b: [2, 3] });
 	});
 
 	it('load returns null when the namespaced key is absent', () => {

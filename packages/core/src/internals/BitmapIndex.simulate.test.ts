@@ -58,7 +58,7 @@ beforeAll(async () => {
 describe('BitmapIndex.simulateIntersection — decline paths (returns null)', () => {
 	it('declines a withSourceData modification', () => {
 		const index = new BitmapIndex(makeStore(), 'bitmap');
-		const mod: SimulationModification = { withSourceData: [{ color: 'red', size: 0 }]};
+		const mod: SimulationModification = { withSourceData: [{ color: 'red', size: 0 }] };
 
 		expect(index.simulateIntersection(mod)).toBeNull();
 	});
@@ -108,7 +108,7 @@ describe('BitmapIndex.simulateIntersection — handled modifications', () => {
 		const index = new BitmapIndex(store, 'bitmap');
 
 		// Active: red (0,2,4). withRule size 4 -> intersection {4}.
-		const result = index.simulateIntersection({ withRule: ['size4', sizeRule(4)]});
+		const result = index.simulateIntersection({ withRule: ['size4', sizeRule(4)] });
 
 		expect(result?.map((i) => i.size)).toEqual([4]);
 	});
@@ -120,7 +120,7 @@ describe('BitmapIndex.simulateIntersection — handled modifications', () => {
 		const index = new BitmapIndex(store, 'bitmap');
 
 		// Re-using the 'color' id but pointing it at white -> the white items.
-		const result = index.simulateIntersection({ withRule: ['color', colorRule('white')]});
+		const result = index.simulateIntersection({ withRule: ['color', colorRule('white')] });
 
 		expect(result?.map((i) => i.color)).toEqual(['white', 'white', 'white']);
 	});
@@ -150,7 +150,7 @@ describe('BitmapIndex.simulateIntersection — handled modifications', () => {
 		const index = new BitmapIndex(store, 'bitmap');
 
 		// Ignoring both rules leaves no effective rules -> all items.
-		const result = index.simulateIntersection({ ignoreRules: ['red', 'size4']});
+		const result = index.simulateIntersection({ ignoreRules: ['red', 'size4'] });
 
 		expect(result).toHaveLength(6);
 	});
@@ -173,7 +173,7 @@ describe('BitmapIndex.simulateIntersection — handled modifications', () => {
 		const index = new BitmapIndex(store, 'bitmap');
 
 		// red (even) AND size 1 (odd) -> empty.
-		const result = index.simulateIntersection({ withRule: ['size1', sizeRule(1)]});
+		const result = index.simulateIntersection({ withRule: ['size1', sizeRule(1)] });
 
 		expect(result).toEqual([]);
 	});
@@ -188,7 +188,7 @@ describe('BitmapIndex.simulateIntersection — handled modifications', () => {
 		const index = new BitmapIndex(store, 'bitmap');
 
 		// Active red AND size0 = {0}; adding size 2 -> empty intersection.
-		const result = index.simulateIntersection({ withRule: ['size2', sizeRule(2)]});
+		const result = index.simulateIntersection({ withRule: ['size2', sizeRule(2)] });
 
 		expect(result).toEqual([]);
 	});

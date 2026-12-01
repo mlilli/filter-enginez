@@ -270,7 +270,7 @@ describe('DateRangeRule', () => {
 			expect(dayRule instanceof DayRule).toBe(true);
 			expect(dateRule instanceof DayRule).toBe(false);
 			expect(new RangeRule('price', { max: 10, min: 0 }) instanceof DateRangeRule).toBe(false);
-			expect({ config: { preset: 'last-7-days' }} instanceof DateRangeRule).toBe(false);
+			expect({ config: { preset: 'last-7-days' } } instanceof DateRangeRule).toBe(false);
 		});
 
 		it('narrows config to either mode, not any', () => {

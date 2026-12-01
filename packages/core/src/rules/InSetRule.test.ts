@@ -74,7 +74,7 @@ describe('InSetRule', () => {
 		const rule = new InSetRule<string>('varietal', ['pinot-noir']);
 
 		expect(rule.serialize()).toEqual({
-			config: { set: ['pinot-noir']},
+			config: { set: ['pinot-noir'] },
 			field: 'varietal',
 			type: 'InSetRule',
 		});
@@ -106,8 +106,8 @@ describe('InSetRule', () => {
 		it('compares elements as includes does: NaN matches NaN', () => {
 			const rule = new InSetRule<number>('scores', [Number.NaN]);
 
-			expect(rule.action({ scores: [1, Number.NaN]}, rule)).toBe(true);
-			expect(rule.action({ scores: [1, 2]}, rule)).toBe(false);
+			expect(rule.action({ scores: [1, Number.NaN] }, rule)).toBe(true);
+			expect(rule.action({ scores: [1, 2] }, rule)).toBe(false);
 		});
 
 		it('reads a single value exactly as before under "all"', () => {
@@ -123,8 +123,8 @@ describe('InSetRule', () => {
 
 		rule.toggleSetValues(['cash']);
 
-		expect(rule.config).toEqual({ arrayMatch: 'all', set: ['card', 'cash']});
-		expect(new InSetRule<string>('payment', ['card']).serialize().config).toEqual({ set: ['card']});
+		expect(rule.config).toEqual({ arrayMatch: 'all', set: ['card', 'cash'] });
+		expect(new InSetRule<string>('payment', ['card']).serialize().config).toEqual({ set: ['card'] });
 	});
 
 	describe('deserialize', () => {
@@ -134,24 +134,24 @@ describe('InSetRule', () => {
 
 			expect(revived).toBeInstanceOf(InSetRule);
 			expect(revived.config).toEqual(original.config);
-			expect(revived.action({ payment: ['card']}, revived)).toBe(false);
-			expect(revived.action({ payment: ['card', 'cash']}, revived)).toBe(true);
+			expect(revived.action({ payment: ['card'] }, revived)).toBe(false);
+			expect(revived.action({ payment: ['card', 'cash'] }, revived)).toBe(true);
 		});
 
 		it('keeps a config without arrayMatch as written', () => {
-			const revived = InSetRule.deserialize({ config: { set: ['a']}, field: 'tag', type: 'InSetRule' });
+			const revived = InSetRule.deserialize({ config: { set: ['a'] }, field: 'tag', type: 'InSetRule' });
 
-			expect(revived.config).toEqual({ set: ['a']});
+			expect(revived.config).toEqual({ set: ['a'] });
 			expect(revived.field).toBe('tag');
 		});
 
 		it('rejects an unknown arrayMatch and a config that is not an object', () => {
-			for (const config of [{ arrayMatch: 'some', set: []}, null, 'a']) {
+			for (const config of [{ arrayMatch: 'some', set: [] }, null, 'a']) {
 				const json = { config, field: 'tag', type: 'InSetRule' };
 
 				expect(() => InSetRule.deserialize(json)).toThrowError(FilterEngineRuleError);
 			}
-			expect(() => InSetRule.deserialize({ config: { arrayMatch: 'some', set: []}, field: 'tag', type: 'InSetRule' }))
+			expect(() => InSetRule.deserialize({ config: { arrayMatch: 'some', set: [] }, field: 'tag', type: 'InSetRule' }))
 				.toThrowError(/InSetRule config\.arrayMatch must be 'any' or 'all'; got "some"/u);
 		});
 
@@ -164,7 +164,7 @@ describe('InSetRule', () => {
 			registry.unregister('InSetRule');
 			registry.register('InSetRule', AuditedInSet);
 
-			expect(registry.deserialize({ config: { set: ['a']}, field: 'tag', type: 'InSetRule' })).toBeInstanceOf(AuditedInSet);
+			expect(registry.deserialize({ config: { set: ['a'] }, field: 'tag', type: 'InSetRule' })).toBeInstanceOf(AuditedInSet);
 		});
 	});
 });

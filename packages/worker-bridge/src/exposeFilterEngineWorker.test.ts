@@ -38,24 +38,24 @@ describe('exposeFilterEngineWorker guards', () => {
 	it('throws when init is called twice', async () => {
 		const { proxy } = wrapRawWorker<Item>({ item: itemEngineFactory });
 
-		await proxy.init({ factoryName: 'item', options: { sourceData: data }});
+		await proxy.init({ factoryName: 'item', options: { sourceData: data } });
 
-		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data }}))
+		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data } }))
 			.rejects.toThrow(/init\(\) called twice/);
-		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data }}))
+		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data } }))
 			.rejects.toBeInstanceOf(FilterEngineModeError);
-		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data }}))
+		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data } }))
 			.rejects.toMatchObject({ code: 'MODE_WORKER_ALREADY_INITIALIZED' });
 	});
 
 	it('throws when init names an unregistered factory', async () => {
 		const { proxy } = wrapRawWorker<Item>({ item: itemEngineFactory });
 
-		await expect(proxy.init({ factoryName: 'nope', options: {}}))
+		await expect(proxy.init({ factoryName: 'nope', options: {} }))
 			.rejects.toThrow(/no factory registered under name 'nope'/);
-		await expect(proxy.init({ factoryName: 'nope', options: {}}))
+		await expect(proxy.init({ factoryName: 'nope', options: {} }))
 			.rejects.toBeInstanceOf(FilterEngineConfigError);
-		await expect(proxy.init({ factoryName: 'nope', options: {}}))
+		await expect(proxy.init({ factoryName: 'nope', options: {} }))
 			.rejects.toMatchObject({ code: 'WORKER_FACTORY_NOT_FOUND' });
 	});
 
@@ -63,9 +63,9 @@ describe('exposeFilterEngineWorker guards', () => {
 		// A lookup on the factories object itself would find `toString` and call it as a factory.
 		const { proxy } = wrapRawWorker<Item>({ item: itemEngineFactory });
 
-		await expect(proxy.init({ factoryName: 'toString', options: {}}))
+		await expect(proxy.init({ factoryName: 'toString', options: {} }))
 			.rejects.toMatchObject({ code: 'WORKER_FACTORY_NOT_FOUND' });
-		await expect(proxy.init({ factoryName: 'toString', options: {}}))
+		await expect(proxy.init({ factoryName: 'toString', options: {} }))
 			.rejects.toThrow(/Registered factories: \[item\]/);
 	});
 
@@ -75,12 +75,12 @@ describe('exposeFilterEngineWorker guards', () => {
 		}
 
 		const listingEngineFactory = (): FilterEngine<Listing> =>
-			createFilterEngine<Listing>({ sourceData: [{ city: 'Lyon' }]});
+			createFilterEngine<Listing>({ sourceData: [{ city: 'Lyon' }] });
 		// Typed per name: no widening to `unknown` at the call, which is the call every worker file makes.
 		const factories = { item: itemEngineFactory, listing: listingEngineFactory };
 		const { proxy } = wrapRawWorker<Listing, { item: Item; listing: Listing }>(factories);
 
-		await proxy.init({ factoryName: 'listing', options: {}});
+		await proxy.init({ factoryName: 'listing', options: {} });
 
 		await expect(proxy.getResults()).resolves.toStrictEqual([{ city: 'Lyon' }]);
 	});
@@ -88,7 +88,7 @@ describe('exposeFilterEngineWorker guards', () => {
 	it('reports "(none)" when the worker has no factories registered', async () => {
 		const { proxy } = wrapRawWorker<Item>({});
 
-		await expect(proxy.init({ factoryName: 'nope', options: {}}))
+		await expect(proxy.init({ factoryName: 'nope', options: {} }))
 			.rejects.toThrow(/Registered factories: \[\(none\)\]/);
 	});
 
@@ -113,7 +113,7 @@ describe('exposeFilterEngineWorker guards', () => {
 	it('is idempotent when destroy runs after the engine is already torn down', async () => {
 		const { proxy } = wrapRawWorker<Item>({ item: itemEngineFactory });
 
-		await proxy.init({ factoryName: 'item', options: { sourceData: data }});
+		await proxy.init({ factoryName: 'item', options: { sourceData: data } });
 		await proxy.destroy();
 
 		await expect(proxy.destroy()).resolves.toBeUndefined();
@@ -122,13 +122,13 @@ describe('exposeFilterEngineWorker guards', () => {
 	it('keeps the destroyed engine, so a later call rejects as destroyed rather than uninitialized', async () => {
 		const { proxy } = wrapRawWorker<Item>({ item: itemEngineFactory });
 
-		await proxy.init({ factoryName: 'item', options: { sourceData: data }});
+		await proxy.init({ factoryName: 'item', options: { sourceData: data } });
 		await proxy.destroy();
 
 		await expect(proxy.getResults()).rejects.toBeInstanceOf(FilterEngineDestroyedError);
 		await expect(proxy.getResults()).rejects.toMatchObject({ code: 'ENGINE_DESTROYED' });
 		// One engine per worker lifetime: a destroyed host does not re-initialize.
-		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data }}))
+		await expect(proxy.init({ factoryName: 'item', options: { sourceData: data } }))
 			.rejects.toMatchObject({ code: 'MODE_WORKER_ALREADY_INITIALIZED' });
 	});
 });

@@ -145,7 +145,7 @@ export function compileBlocks(units: readonly CompileUnit[]): readonly BlockDiag
 			return first;
 		});
 
-	const program = ts.createProgram({ host, options, rootNames: [...virtual.keys()]});
+	const program = ts.createProgram({ host, options, rootNames: [...virtual.keys()] });
 	const results: BlockDiagnostic[] = [];
 
 	for (const [file, unit] of virtual) {

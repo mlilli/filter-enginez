@@ -198,10 +198,10 @@ describe('ReduxDevtoolsBridge', () => {
 		bridge.recordAction({ payload: { rule: red, ruleId: 'color' }, type: 'RULE_ADDED' }, withRule);
 		expect(connection.send).toHaveBeenLastCalledWith(
 			{ payload: { rule: red.serialize(), ruleId: 'color' }, type: 'RULE_ADDED' },
-			expect.objectContaining({ rules: [['color', red.serialize()]]}),
+			expect.objectContaining({ rules: [['color', red.serialize()]] }),
 		);
 
-		bridge.recordAction({ payload: { items: [1, 2]}, type: 'SOURCE_DATA_SET' }, snapshot());
+		bridge.recordAction({ payload: { items: [1, 2] }, type: 'SOURCE_DATA_SET' }, snapshot());
 		expect(connection.send).toHaveBeenLastCalledWith({ type: 'SOURCE_DATA_SET' }, expect.anything());
 
 		const predicate = new PredicateRule<unknown>(undefined, () => true);

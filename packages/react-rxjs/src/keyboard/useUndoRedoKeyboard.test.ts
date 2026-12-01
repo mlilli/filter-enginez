@@ -16,7 +16,7 @@ const keydown = (init: KeyboardEventInit): KeyboardEvent =>
 
 describe('useUndoRedoKeyboard', () => {
 	it('undoes on Cmd/Ctrl+Z and prevents the browser default', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const undoSpy = vi.spyOn(engine.core.devtools, 'undo');
 
 		renderHook(() => {
@@ -32,7 +32,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('redoes on Cmd/Ctrl+Shift+Z and on Cmd/Ctrl+Y', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const redoSpy = vi.spyOn(engine.core.devtools, 'redo');
 
 		renderHook(() => {
@@ -51,7 +51,7 @@ describe('useUndoRedoKeyboard', () => {
 		// the suite could stay green while the shortcut is dead in an app — a fake that does not
 		// match the boundary.
 		// Verified in Chrome: typing "Zz" past a keydown recorder yields 'Z' then 'z'.
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const redoSpy = vi.spyOn(engine.core.devtools, 'redo');
 
 		renderHook(() => {
@@ -64,7 +64,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('leaves the browser default intact on redo when preventBrowserDefault is false', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const redoSpy = vi.spyOn(engine.core.devtools, 'redo');
 
 		renderHook(() => {
@@ -80,7 +80,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('ignores keypresses without a meta/ctrl modifier', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const undoSpy = vi.spyOn(engine.core.devtools, 'undo');
 
 		renderHook(() => {
@@ -93,7 +93,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('ignores a modified keypress that is neither undo nor redo', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const undoSpy = vi.spyOn(engine.core.devtools, 'undo');
 		const redoSpy = vi.spyOn(engine.core.devtools, 'redo');
 
@@ -108,7 +108,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('ignores keypresses originating from an editable element', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const undoSpy = vi.spyOn(engine.core.devtools, 'undo');
 
 		renderHook(() => {
@@ -125,7 +125,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('leaves the browser default intact when preventBrowserDefault is false', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const undoSpy = vi.spyOn(engine.core.devtools, 'undo');
 
 		renderHook(() => {
@@ -141,7 +141,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('scopes the listener to the supplied element', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const undoSpy = vi.spyOn(engine.core.devtools, 'undo');
 		const scope = document.createElement('div');
 
@@ -157,7 +157,7 @@ describe('useUndoRedoKeyboard', () => {
 	});
 
 	it('removes the listener on unmount', () => {
-		const engine = makeRxJsEngine({ devtools: { enabled: true }});
+		const engine = makeRxJsEngine({ devtools: { enabled: true } });
 		const undoSpy = vi.spyOn(engine.core.devtools, 'undo');
 		const { unmount } = renderHook(() => {
 			useUndoRedoKeyboard(engine);

@@ -78,7 +78,7 @@ function makeStore() {
 		return call[0].payload;
 	};
 
-	return { dispatch, lastPayload, store: { dispatch }};
+	return { dispatch, lastPayload, store: { dispatch } };
 }
 
 type RuleEventType = 'rule:added' | 'rule:changed' | 'rule:removed';
@@ -96,7 +96,7 @@ const ruleAdded = (ruleId: RuleId): ChangeEvent => ruleEvent('rule:added', ruleI
 describe('attachEngineToStore', () => {
 	it('dispatches a full snapshot on attach (syncOnAttach default true)', () => {
 		const slice = createFilterEngineSlice('filters');
-		const { engine } = makeFakeEngine({ activeRuleIds: ['price'], resultCount: 7, results: [{ id: 1 }]});
+		const { engine } = makeFakeEngine({ activeRuleIds: ['price'], resultCount: 7, results: [{ id: 1 }] });
 		const { dispatch, lastPayload, store } = makeStore();
 
 		attachEngineToStore(store, engine, { slice });
@@ -128,7 +128,7 @@ describe('attachEngineToStore', () => {
 
 	it('omits the results array when the slice was created with includeResults: false', () => {
 		const slice = createFilterEngineSlice('filters', { includeResults: false });
-		const { engine } = makeFakeEngine({ resultCount: 3, results: [{ id: 1 }, { id: 2 }, { id: 3 }]});
+		const { engine } = makeFakeEngine({ resultCount: 3, results: [{ id: 1 }, { id: 2 }, { id: 3 }] });
 		const { lastPayload, store } = makeStore();
 
 		attachEngineToStore(store, engine, { slice });

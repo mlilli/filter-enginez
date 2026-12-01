@@ -128,7 +128,7 @@ interface FakeOpenRequest {
 	error: { message: string } | null;
 	onerror: Handler;
 	onsuccess: Handler;
-	onupgradeneeded: ((event: { target: { result: FakeDatabase }}) => void) | null;
+	onupgradeneeded: ((event: { target: { result: FakeDatabase } }) => void) | null;
 	result: FakeDatabase;
 }
 
@@ -176,7 +176,7 @@ function makeFakeIndexedDB(options: FakeIndexedDBOptions = {}): {
 						return;
 					}
 					if (options.fireUpgrade !== false) {
-						request.onupgradeneeded?.({ target: { result: db }});
+						request.onupgradeneeded?.({ target: { result: db } });
 					}
 					request.onsuccess?.();
 				});

@@ -50,14 +50,14 @@ function createStubEngine(tag: string): RxJsEngine<Book> {
 describe('provideFilterEngine', () => {
 	it('makes the engine injectable under the FILTER_ENGINE token', () => {
 		const engine = createStubEngine('primary');
-		const injector = Injector.create({ providers: [provideFilterEngine(engine)]});
+		const injector = Injector.create({ providers: [provideFilterEngine(engine)] });
 
 		expect(injector.get(FILTER_ENGINE)).toBe(engine);
 	});
 
 	it('returns the engine through injectFilterEngine inside an injection context', () => {
 		const engine = createStubEngine('primary');
-		const injector = Injector.create({ providers: [provideFilterEngine(engine)]});
+		const injector = Injector.create({ providers: [provideFilterEngine(engine)] });
 
 		const injected = runInInjectionContext(injector, () => injectFilterEngine<Book>());
 
@@ -69,8 +69,8 @@ describe('provideFilterEngine', () => {
 		// If a child provider did not win, every route would see the root engine instead of its own.
 		const rootEngine = createStubEngine('root');
 		const routeEngine = createStubEngine('route');
-		const root = Injector.create({ providers: [provideFilterEngine(rootEngine)]});
-		const child = Injector.create({ parent: root, providers: [provideFilterEngine(routeEngine)]});
+		const root = Injector.create({ providers: [provideFilterEngine(rootEngine)] });
+		const child = Injector.create({ parent: root, providers: [provideFilterEngine(routeEngine)] });
 
 		expect(child.get(FILTER_ENGINE)).toBe(routeEngine);
 		expect(root.get(FILTER_ENGINE)).toBe(rootEngine);
@@ -80,7 +80,7 @@ describe('provideFilterEngine', () => {
 describe('provideFilterEngineFactory', () => {
 	it('resolves the engine from the factory', () => {
 		const engine = createStubEngine('from-factory');
-		const injector = Injector.create({ providers: [provideFilterEngineFactory(() => engine)]});
+		const injector = Injector.create({ providers: [provideFilterEngineFactory(() => engine)] });
 
 		expect(injector.get(FILTER_ENGINE)).toBe(engine);
 	});
@@ -137,7 +137,7 @@ describe('provideFilterEngineFactory', () => {
 		const routeEngine = createStubEngine('from-route-data');
 		const injector = Injector.create({
 			providers: [
-				{ provide: ROUTE_DATA, useValue: { engine: routeEngine }},
+				{ provide: ROUTE_DATA, useValue: { engine: routeEngine } },
 				provideFilterEngineFactory(() => inject(ROUTE_DATA).engine),
 			],
 		});
@@ -154,7 +154,7 @@ describe('injectFilterEngine', () => {
 	});
 
 	it('throws when no engine was provided', () => {
-		const empty = Injector.create({ providers: []});
+		const empty = Injector.create({ providers: [] });
 
 		expect(() => runInInjectionContext(empty, () => injectFilterEngine<Book>())).toThrow();
 	});

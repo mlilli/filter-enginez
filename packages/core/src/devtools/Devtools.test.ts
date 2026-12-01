@@ -108,7 +108,7 @@ describe('Devtools', () => {
 
 		it('constructs a persistence instance when a persistence config is given', () => {
 			const adapter = new RecordingAdapter();
-			const { devtools } = harness({ persistence: { adapter, key: 'k' }});
+			const { devtools } = harness({ persistence: { adapter, key: 'k' } });
 
 			expect(devtools.persistence).not.toBeNull();
 		});
@@ -215,7 +215,7 @@ describe('Devtools', () => {
 
 			vi.stubGlobal('__REDUX_DEVTOOLS_EXTENSION__', { connect: vi.fn(() => connection) });
 			const adapter = new RecordingAdapter();
-			const { devtools, store } = harness({ persistence: { adapter, debounceMs: 100, key: 'k' }});
+			const { devtools, store } = harness({ persistence: { adapter, debounceMs: 100, key: 'k' } });
 
 			recordRule(devtools, store, 'a');
 
@@ -301,7 +301,7 @@ describe('Devtools', () => {
 				throw unavailable;
 			};
 			const onError = vi.fn();
-			const { devtools } = harness({ bridgeToReduxDevtools: false, onError, persistence: { adapter, key: 'k' }});
+			const { devtools } = harness({ bridgeToReduxDevtools: false, onError, persistence: { adapter, key: 'k' } });
 
 			await expect(devtools.init(null)).resolves.toBeUndefined();
 			expect(devtools.actionLog.size).toBe(0);
@@ -323,7 +323,7 @@ describe('Devtools', () => {
 			adapter.save = (): void => {
 				throw new Error('quota');
 			};
-			const { devtools } = harness({ bridgeToReduxDevtools: false, persistence: { adapter, key: 'k' }});
+			const { devtools } = harness({ bridgeToReduxDevtools: false, persistence: { adapter, key: 'k' } });
 
 			await devtools.init(null);
 			// The same code again (the final save on destroy fails too): still one warning.
@@ -436,7 +436,7 @@ describe('Devtools', () => {
 	describe('enabled: false', () => {
 		it('records nothing and builds no bridge or persistence', () => {
 			const adapter = new RecordingAdapter();
-			const { devtools, store } = harness({ enabled: false, persistence: { adapter, key: 'k' }});
+			const { devtools, store } = harness({ enabled: false, persistence: { adapter, key: 'k' } });
 
 			recordRule(devtools, store, 'a');
 
@@ -486,7 +486,7 @@ describe('Devtools', () => {
 				throw quota;
 			};
 			const onError = vi.fn();
-			const { devtools } = harness({ onError, persistence: { adapter, debounceMs: 100_000, key: 'k' }});
+			const { devtools } = harness({ onError, persistence: { adapter, debounceMs: 100_000, key: 'k' } });
 
 			await expect(devtools.destroy()).resolves.toBeUndefined();
 			expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({

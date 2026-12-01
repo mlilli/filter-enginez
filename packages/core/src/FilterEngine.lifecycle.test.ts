@@ -155,7 +155,7 @@ describe('FilterEngine — time-travel emits through the engine', () => {
 describe('FilterEngine — JSON config', () => {
 	function configWithColor(): FilterEngineConfig {
 		return {
-			rules: [{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' }}],
+			rules: [{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' } }],
 			version: CURRENT_CONFIG_VERSION,
 		};
 	}
@@ -188,7 +188,7 @@ describe('FilterEngine — JSON config', () => {
 describe('FilterEngine — simulate', () => {
 	it('delegates to the simulation cache and returns a projected result', () => {
 		const engine = new FilterEngine<Item>({ sourceData: SAMPLE });
-		const result = engine.simulate({ withRule: ['color', value('color', 'red')]});
+		const result = engine.simulate({ withRule: ['color', value('color', 'red')] });
 
 		expect(result.resultCount).toBe(1);
 		expect(result.wouldBeEmpty).toBe(false);

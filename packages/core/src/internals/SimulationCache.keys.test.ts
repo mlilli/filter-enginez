@@ -41,10 +41,10 @@ describe('SimulationCache keys', () => {
 		const small = new PredicateRule<Item>(undefined, (item) => item.size < 2);
 		const large = new PredicateRule<Item>(undefined, (item) => item.size > 1);
 
-		expect(cache.simulate({ withRule: ['p', small]}).resultCount).toBe(1);
-		expect(cache.simulate({ withRule: ['p', large]}).resultCount).toBe(2);
+		expect(cache.simulate({ withRule: ['p', small] }).resultCount).toBe(1);
+		expect(cache.simulate({ withRule: ['p', large] }).resultCount).toBe(2);
 		// The same instance hits its own slot.
-		expect(cache.simulate({ withRule: ['p', small]}).cacheKey).toBe(cache.simulate({ withRule: ['p', small]}).cacheKey);
+		expect(cache.simulate({ withRule: ['p', small] }).cacheKey).toBe(cache.simulate({ withRule: ['p', small] }).cacheKey);
 	});
 
 	it('keys expressions by their serialized tree and non-serializable ones by identity', () => {
@@ -77,7 +77,7 @@ describe('SimulationCache keys', () => {
 		store.rules.value = new Map<string, FilterRule>([['small', new ValueRule('size', 1)]]);
 		store.groups.value = [{ composition: 'or', filterIds: ['small', 'white'], id: 'g' }];
 
-		expect(new SimulationCache(store).simulate({ withRule: ['white', new ValueRule('color', 'white')]}).resultCount).toBe(2);
+		expect(new SimulationCache(store).simulate({ withRule: ['white', new ValueRule('color', 'white')] }).resultCount).toBe(2);
 	});
 });
 
@@ -93,18 +93,18 @@ describe('SimulationCache exclusion short-circuit', () => {
 		const spy = vi.spyOn(exclusionGraph, 'wouldExcludeAll');
 		const white = new ValueRule('color', 'white');
 
-		expect(cache.simulate({ withRule: ['white', white]}).wouldBeEmpty).toBe(true);
+		expect(cache.simulate({ withRule: ['white', white] }).wouldBeEmpty).toBe(true);
 		expect(spy).toHaveBeenCalledTimes(1);
 
 		// Dropping the red rule while adding white is not a pairwise question — evaluated instead.
-		expect(cache.simulate({ ignoreRules: ['red'], withRule: ['white', white]}).resultCount).toBe(1);
-		expect(cache.simulate({ withoutRule: 'red', withRule: ['white', white]}).resultCount).toBe(1);
-		expect(cache.simulate({ withExpression: null, withRule: ['white', white]}).resultCount).toBe(0);
+		expect(cache.simulate({ ignoreRules: ['red'], withRule: ['white', white] }).resultCount).toBe(1);
+		expect(cache.simulate({ withoutRule: 'red', withRule: ['white', white] }).resultCount).toBe(1);
+		expect(cache.simulate({ withExpression: null, withRule: ['white', white] }).resultCount).toBe(0);
 		expect(cache.simulate({ withRule: ['white', white], withSourceData: ITEMS }).resultCount).toBe(0);
 		expect(spy).toHaveBeenCalledTimes(1);
 
 		store.expression.value = and(new ValueRule('size', 3));
-		cache.simulate({ withRule: ['white', white]});
+		cache.simulate({ withRule: ['white', white] });
 		expect(spy).toHaveBeenCalledTimes(1);
 	});
 });

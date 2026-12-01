@@ -42,7 +42,7 @@ export const simulatePerOptionScenario: Scenario = {
 			let total = 0;
 
 			for (const option of options) {
-				total += engine.simulate({ withRule: ['varietal-sim', inSet('varietal', [option])]}).resultCount;
+				total += engine.simulate({ withRule: ['varietal-sim', inSet('varietal', [option])] }).resultCount;
 			}
 			consume(total);
 		};

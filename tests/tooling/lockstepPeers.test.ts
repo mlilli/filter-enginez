@@ -394,8 +394,8 @@ describe('runtime-lockstep families', () => {
 			{ installed: '1.0.0', peer: 'p', required: '1.0.1', snapshot: 'd@1.0.1(p@1.0.0)' },
 		]);
 		expect(manifestsMissingPeer({
-			'packages/both': { devDependencies: { d: '^1.0.1', p: '^1.0.1' }},
-			'packages/peer-only': { devDependencies: { d: '^1.0.1' }, peerDependencies: { p: '^1.0.0' }},
+			'packages/both': { devDependencies: { d: '^1.0.1', p: '^1.0.1' } },
+			'packages/peer-only': { devDependencies: { d: '^1.0.1' }, peerDependencies: { p: '^1.0.0' } },
 		}, [['d', 'p']])).toEqual(['packages/peer-only/package.json lists d but not p']);
 	});
 });

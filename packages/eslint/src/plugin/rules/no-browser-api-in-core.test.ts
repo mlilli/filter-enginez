@@ -64,7 +64,7 @@ ruleTester.run('no-browser-api-in-core', noBrowserApiInCore, {
 			code: 'fetch("/api");',
 			errors: [{ data: { name: 'fetch' }, messageId: 'forbiddenGlobal' }],
 			filename: CORE_FILE,
-			options: [{ extraGlobals: ['fetch']}],
+			options: [{ extraGlobals: ['fetch'] }],
 		},
 		{
 			// A custom `allowedSubpaths` overrides the default, so a `/browser/` path is no
@@ -72,7 +72,7 @@ ruleTester.run('no-browser-api-in-core', noBrowserApiInCore, {
 			code: 'window.location.href;',
 			errors: [{ data: { name: 'window' }, messageId: 'forbiddenGlobal' }],
 			filename: 'packages/core/src/storage/browser/Adapter.ts',
-			options: [{ allowedSubpaths: ['**/nowhere/**']}],
+			options: [{ allowedSubpaths: ['**/nowhere/**'] }],
 		},
 	],
 	valid: [

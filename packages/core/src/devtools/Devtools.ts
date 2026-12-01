@@ -279,7 +279,7 @@ export class Devtools<T> {
 			this._onError(error);
 		} else if (!this._warnedCodes.has(code)) {
 			this._warnedCodes.add(code);
-			(globalThis as { console?: { warn?: (...args: unknown[]) => void }}).console?.warn?.(error);
+			(globalThis as { console?: { warn?: (...args: unknown[]) => void } }).console?.warn?.(error);
 		}
 	}
 

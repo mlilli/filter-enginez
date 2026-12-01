@@ -29,7 +29,7 @@ const SAMPLE: readonly Item[] = [
 describe('attachSimilarity', () => {
 	it('returns a search bound to the engine, configured at attach time', () => {
 		const engine = new FilterEngine<Item>({ sourceData: SAMPLE });
-		const similarity = attachSimilarity(engine, { attributes: ['color']});
+		const similarity = attachSimilarity(engine, { attributes: ['color'] });
 
 		expect(similarity).toBeDefined();
 	});
@@ -41,7 +41,7 @@ describe('attachSimilarity', () => {
 		const similarity = attachSimilarity(engine);
 
 		expect(() => {
-			similarity.configure({ attributes: ['color']});
+			similarity.configure({ attributes: ['color'] });
 		}).not.toThrow();
 	});
 
@@ -50,7 +50,7 @@ describe('attachSimilarity', () => {
 		// keys its index on the wired version, so a result here proves both arrows are connected to
 		// the engine — the one thing that could otherwise break silently.
 		const engine = new FilterEngine<Item>({ sourceData: SAMPLE });
-		const similarity = attachSimilarity(engine, { attributes: ['color']});
+		const similarity = attachSimilarity(engine, { attributes: ['color'] });
 
 		const results = similarity.findSimilar(SAMPLE[0] as Item);
 
@@ -62,7 +62,7 @@ describe('attachSimilarity', () => {
 		// so a stale index would still answer from the old rows — and every assertion above would pass
 		// while `findSimilar` quietly described data the engine no longer holds.
 		const engine = new FilterEngine<Item>({ sourceData: SAMPLE });
-		const similarity = attachSimilarity(engine, { attributes: ['color']});
+		const similarity = attachSimilarity(engine, { attributes: ['color'] });
 
 		similarity.findSimilar(SAMPLE[0] as Item);
 		engine.setSourceData([{ color: 'green', id: 9 }]);

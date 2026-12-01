@@ -134,7 +134,7 @@ describe('engine errors across the worker boundary (end to end)', () => {
 		expect(configError).toMatchObject({ code: 'CONFIG_UNKNOWN_RULE_ID' });
 
 		const ruleError = await rejectionOf(engine.loadConfig({
-			rules: [{ id: 'bad', rule: { config: { source: '(' }, field: 'color', type: 'RegexRule' }}],
+			rules: [{ id: 'bad', rule: { config: { source: '(' }, field: 'color', type: 'RegexRule' } }],
 			version: CURRENT_CONFIG_VERSION,
 		}));
 

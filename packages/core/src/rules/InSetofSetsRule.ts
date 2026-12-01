@@ -113,7 +113,7 @@ export class InSetofSetsRule<V = unknown> extends FilterRule {
 				set: current.filter((_, index) => index !== matchIndex),
 			};
 		} else {
-			this.config = { ...this.config, set: [...current, [...values]]};
+			this.config = { ...this.config, set: [...current, [...values]] };
 		}
 	}
 

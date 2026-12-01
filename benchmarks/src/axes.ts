@@ -33,36 +33,36 @@ export const AXES: Readonly<Record<AxisId, Axis>> = {
 	bitmap: {
 		id: 'bitmap',
 		settings: [
-			{ label: 'bitmap:on', value: { bitmap: 'on' }},
-			{ label: 'bitmap:off', value: { bitmap: 'off' }},
+			{ label: 'bitmap:on', value: { bitmap: 'on' } },
+			{ label: 'bitmap:off', value: { bitmap: 'off' } },
 		],
 	},
 	exclusionGraph: {
 		id: 'exclusionGraph',
 		settings: [
-			{ label: 'exclGraph:lazy', value: { exclusionGraph: 'lazy' }},
-			{ label: 'exclGraph:off', value: { exclusionGraph: 'off' }},
+			{ label: 'exclGraph:lazy', value: { exclusionGraph: 'lazy' } },
+			{ label: 'exclGraph:off', value: { exclusionGraph: 'off' } },
 		],
 	},
 	simulationCache: {
 		id: 'simulationCache',
 		settings: [
-			{ label: 'simCache:on', value: { simulationCache: true }},
-			{ label: 'simCache:off', value: { simulationCache: false }},
+			{ label: 'simCache:on', value: { simulationCache: true } },
+			{ label: 'simCache:off', value: { simulationCache: false } },
 		],
 	},
 	spatialIndex: {
 		id: 'spatialIndex',
 		settings: [
-			{ label: 'rtree:auto', value: { spatialIndex: 'auto' }},
-			{ label: 'rtree:off', value: { spatialIndex: 'off' }},
+			{ label: 'rtree:auto', value: { spatialIndex: 'auto' } },
+			{ label: 'rtree:off', value: { spatialIndex: 'off' } },
 		],
 	},
 	textIndex: {
 		id: 'textIndex',
 		settings: [
-			{ label: 'textIndex:auto', value: { textIndex: 'auto' }},
-			{ label: 'textIndex:off', value: { textIndex: 'off' }},
+			{ label: 'textIndex:auto', value: { textIndex: 'auto' } },
+			{ label: 'textIndex:off', value: { textIndex: 'off' } },
 		],
 	},
 };

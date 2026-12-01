@@ -287,8 +287,8 @@ const CHANNELS: readonly Channel[] = [
 
 /** The evaluation paths a revived config runs on. */
 const ACCELERATIONS: readonly { readonly name: string; readonly options: AccelerationOptions }[] = [
-	{ name: 'predicates', options: { bitmap: 'off' }},
-	{ name: 'bitmaps', options: { bitmap: 'on', textIndex: 'on' }},
+	{ name: 'predicates', options: { bitmap: 'off' } },
+	{ name: 'bitmaps', options: { bitmap: 'on', textIndex: 'on' } },
 ];
 
 /**
@@ -417,7 +417,7 @@ describe('config round trip keeps behavior', () => {
 		});
 		// Exactly what `JSON.stringify` wrote for `{ min: 60, max: Infinity }` into every `?f=` link.
 		const shared: FilterEngineConfig = {
-			rules: [{ id: 'price', rule: { config: { max: null, min: 60 }, field: 'price', type: 'RangeRule' }}],
+			rules: [{ id: 'price', rule: { config: { max: null, min: 60 }, field: 'price', type: 'RangeRule' } }],
 			version: 1,
 		};
 		const restored = matchSet({ bitmap: 'off' }, (engine) => {

@@ -11,9 +11,8 @@
 *.ts
 *.tsx
 
-# Component SFCs, for exactly the same reason — Prettier claims `.vue` out of the box. The
-# two genuinely disagree: Prettier writes `{ required: [...values] }` where
-# `@stylistic/object-curly-spacing` (as configured here) wants `{ required: [...values]}`, so
+# Component SFCs, for exactly the same reason — Prettier claims `.vue` out of the box, and the
+# @stylistic rules format these files' scripts too. Wherever the two styles differ,
 # `pnpm prettier:fix` and `pnpm lint` would undo each other forever on any Vue file.
 # `.svelte` is listed pre-emptively: Prettier claims it only once `prettier-plugin-svelte` is
 # installed, which is a dependency away from the same conflict.

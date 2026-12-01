@@ -371,7 +371,16 @@ const STREET_PREFIXES: readonly string[] = [
 
 /** Street-name suffixes — varied to keep addresses from looking too uniform. @internal */
 const STREET_SUFFIXES: readonly string[] = [
-	'Street', 'Avenue', 'Boulevard', 'Drive', 'Lane', 'Road', 'Way', 'Court', 'Place', 'Terrace',
+	'Street',
+	'Avenue',
+	'Boulevard',
+	'Drive',
+	'Lane',
+	'Road',
+	'Way',
+	'Court',
+	'Place',
+	'Terrace',
 ];
 
 /**

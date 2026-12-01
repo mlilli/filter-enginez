@@ -47,8 +47,8 @@ describe('diff', () => {
 	});
 
 	it('reports a CREATE edit when a collection gains an entry', () => {
-		const from = snapshot({ groups: []});
-		const to = snapshot({ groups: [{ composition: 'or', filterIds: [], id: 'g1' }]});
+		const from = snapshot({ groups: [] });
+		const to = snapshot({ groups: [{ composition: 'or', filterIds: [], id: 'g1' }] });
 
 		const created = diff(from, to).filter((e) => e.type === 'CREATE');
 
@@ -56,8 +56,8 @@ describe('diff', () => {
 	});
 
 	it('reports a REMOVE edit when a collection loses an entry', () => {
-		const from = snapshot({ groups: [{ composition: 'or', filterIds: [], id: 'g1' }]});
-		const to = snapshot({ groups: []});
+		const from = snapshot({ groups: [{ composition: 'or', filterIds: [], id: 'g1' }] });
+		const to = snapshot({ groups: [] });
 
 		const removed = diff(from, to).filter((e) => e.type === 'REMOVE');
 

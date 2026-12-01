@@ -81,7 +81,7 @@ describe('queryBundle types', () => {
 	});
 
 	it('FilterBundleQuery + FilterBundle compose field + chip metadata', () => {
-		const query: FilterBundleQuery = { chipGroups: [], fields: []};
+		const query: FilterBundleQuery = { chipGroups: [], fields: [] };
 		const bundle: FilterBundle = {
 			chipGroups: [],
 			fields: [],

@@ -283,7 +283,7 @@ describe('Dispatcher', () => {
 		const seen: string[] = [];
 
 		dispatcher.apply({ payload: { rule: new PredicateRule<Item>('price', () => true), ruleId: 'r' }, type: 'RULE_ADDED' });
-		dispatcher.apply({ payload: { group: { composition: 'or', filterIds: ['r'], id: 'g' }}, type: 'GROUP_ADDED' });
+		dispatcher.apply({ payload: { group: { composition: 'or', filterIds: ['r'], id: 'g' } }, type: 'GROUP_ADDED' });
 		const dispose = effect(() => {
 			seen.push(`${store.rules.value.size}/${store.groups.value.length}`);
 		});

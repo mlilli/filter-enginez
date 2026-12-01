@@ -35,7 +35,7 @@ export async function loadFullListings(): Promise<null | readonly Listing[]> {
 		// corpus into the app graph and OOMs the dev optimizer (the full tier is a runtime-only
 		// resource, never bundled). The `*/data-full.json` ambient declaration provides the type.
 		const path = './data-full.json';
-		const mod = (await import(/* @vite-ignore */ path, { with: { type: 'json' }})) as {
+		const mod = (await import(/* @vite-ignore */ path, { with: { type: 'json' } })) as {
 			default: readonly Listing[];
 		};
 

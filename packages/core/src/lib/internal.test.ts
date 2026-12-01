@@ -75,7 +75,7 @@ describe('deepEqual', () => {
 	});
 
 	it('compares plain objects by keys and values', () => {
-		expect(deepEqual({ a: 1, b: { c: 2 }}, { a: 1, b: { c: 2 }})).toBe(true);
+		expect(deepEqual({ a: 1, b: { c: 2 } }, { a: 1, b: { c: 2 } })).toBe(true);
 		expect(deepEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false);
 		expect(deepEqual({ a: 1 }, { a: 2 })).toBe(false);
 	});

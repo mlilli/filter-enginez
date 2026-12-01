@@ -183,7 +183,7 @@ describe('SimilaritySearch error guards', () => {
 	});
 
 	it('throws when the source-data accessors are not wired', () => {
-		const search = new SimilaritySearch<Wine>({ attributes: ['varietal']});
+		const search = new SimilaritySearch<Wine>({ attributes: ['varietal'] });
 
 		expect(() => search.findSimilar(at(makeWines(), 0))).toThrow(/accessors not wired/);
 	});
@@ -234,8 +234,8 @@ describe('SimilaritySearch feature extraction', () => {
 			readonly meta: { readonly origin: string };
 		}
 		const data: Boxed[] = [
-			{ id: 1, meta: { origin: 'fr' }},
-			{ id: 2, meta: { origin: 'fr' }},
+			{ id: 1, meta: { origin: 'fr' } },
+			{ id: 2, meta: { origin: 'fr' } },
 		];
 		const search = new SimilaritySearch<Boxed>({
 			config: { attributes: ['meta'], threshold: 0.9 },
@@ -301,8 +301,8 @@ describe('SimilaritySearch feature extraction', () => {
 			readonly notes: readonly { readonly key: string }[];
 		}
 		const data: Nested[] = [
-			{ id: 1, notes: [{ key: 'a' }, { key: 'b' }]},
-			{ id: 2, notes: [{ key: 'a' }, { key: 'b' }]},
+			{ id: 1, notes: [{ key: 'a' }, { key: 'b' }] },
+			{ id: 2, notes: [{ key: 'a' }, { key: 'b' }] },
 		];
 		const search = new SimilaritySearch<Nested>({
 			config: { attributes: ['notes'], threshold: 0.9 },

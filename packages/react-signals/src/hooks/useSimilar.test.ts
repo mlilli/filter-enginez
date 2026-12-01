@@ -16,7 +16,7 @@ describe('useSimilar', () => {
 		const engine = makeSignalsEngine<DemoItem>({
 			sourceData: demoData,
 		});
-		const { result } = renderHookWithEngine(() => useSimilar<DemoItem>(anchor, { k: 5 }, { attributes: ['color']}), engine);
+		const { result } = renderHookWithEngine(() => useSimilar<DemoItem>(anchor, { k: 5 }, { attributes: ['color'] }), engine);
 
 		expect(Array.isArray(result.current)).toBe(true);
 		// The red item (c) shares the sole signature attribute, so it lands in the neighbors.

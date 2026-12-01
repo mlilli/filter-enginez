@@ -89,7 +89,7 @@ function makeWired(config: SimilarityConfig<Wine>): {
 
 describe('SimilaritySearch construction', () => {
 	it('treats a bare config argument as the config (pass-1 signature)', () => {
-		const config: SimilarityConfig<Wine> = { attributes: ['varietal']};
+		const config: SimilarityConfig<Wine> = { attributes: ['varietal'] };
 		const search = new SimilaritySearch<Wine>(config);
 
 		expect(search.getConfig()).toBe(config);
@@ -102,14 +102,14 @@ describe('SimilaritySearch construction', () => {
 	});
 
 	it('detects the options form via the config field', () => {
-		const config: SimilarityConfig<Wine> = { attributes: ['varietal']};
+		const config: SimilarityConfig<Wine> = { attributes: ['varietal'] };
 		const search = new SimilaritySearch<Wine>({ config });
 
 		expect(search.getConfig()).toBe(config);
 	});
 
 	it('detects the options form via getSourceData', () => {
-		const search = new SimilaritySearch<Wine>({ getSourceData: () => []});
+		const search = new SimilaritySearch<Wine>({ getSourceData: () => [] });
 
 		expect(search.getConfig()).toBeUndefined();
 	});
@@ -127,7 +127,7 @@ describe('SimilaritySearch.configure / getConfig', () => {
 	});
 
 	it('swaps the active config and invalidates the cache', () => {
-		const { bumpVersion, search } = makeWired({ attributes: ['varietal']});
+		const { bumpVersion, search } = makeWired({ attributes: ['varietal'] });
 		const query = at(makeWines(), 0);
 
 		// Prime the cache with the first config.
@@ -146,7 +146,7 @@ describe('SimilaritySearch.configure / getConfig', () => {
 
 describe('SimilaritySearch.findSimilar', () => {
 	it('returns near-identical items and skips the query item itself', () => {
-		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal']});
+		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal'] });
 		const wines = makeWines();
 		const query = at(wines, 0);
 
@@ -176,7 +176,7 @@ describe('SimilaritySearch.findSimilar', () => {
 		for (let i = 0; i < 10; i++) {
 			data.push({ id: i, region: 'napa', tags: ['oak', 'bold'], varietal: 'cabernet' });
 		}
-		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal']});
+		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal'] });
 
 		setData(data);
 		const results = search.findSimilar(at(data, 0), { k: 3 });
@@ -190,7 +190,7 @@ describe('SimilaritySearch.findSimilar', () => {
 		for (let i = 0; i < 12; i++) {
 			data.push({ id: i, region: 'napa', tags: ['oak', 'bold'], varietal: 'cabernet' });
 		}
-		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal']});
+		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal'] });
 
 		setData(data);
 		expect(search.findSimilar(at(data, 0)).length).toBe(5);
@@ -216,7 +216,7 @@ describe('SimilaritySearch.findSimilar', () => {
 	});
 
 	it('falls back to the 0.5 default threshold when config omits one', () => {
-		const { search } = makeWired({ attributes: ['region', 'tags', 'varietal']});
+		const { search } = makeWired({ attributes: ['region', 'tags', 'varietal'] });
 		const query = at(makeWines(), 0);
 		const results = search.findSimilar(query);
 
@@ -303,7 +303,7 @@ describe('SimilaritySearch.findSimilarByFeatureSet', () => {
 		for (let i = 0; i < 8; i++) {
 			data.push({ id: i, region: 'napa', tags: ['oak'], varietal: 'cabernet' });
 		}
-		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal']});
+		const { search, setData } = makeWired({ attributes: ['region', 'tags', 'varietal'] });
 
 		setData(data);
 		const featureSet = new Set(['varietal:cabernet', 'region:napa', 'tags:oak']);
@@ -321,7 +321,7 @@ describe('SimilaritySearch.findSimilarByFeatureSet', () => {
 	});
 
 	it('falls back to the config / default threshold', () => {
-		const { search } = makeWired({ attributes: ['region', 'tags', 'varietal']});
+		const { search } = makeWired({ attributes: ['region', 'tags', 'varietal'] });
 		const featureSet = new Set([
 			'varietal:cabernet',
 			'region:napa',

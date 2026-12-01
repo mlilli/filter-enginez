@@ -69,7 +69,7 @@ describe('SimulationCache — predicate path modifications', () => {
 		setRules(store, [['red', colorRule('red')]]);
 		const cache = new SimulationCache(store);
 
-		const result = cache.simulate({ withRule: ['size2', sizeRule(2)]});
+		const result = cache.simulate({ withRule: ['size2', sizeRule(2)] });
 
 		expect(result.resultCount).toBe(1);
 		expect(result.sample.map((i) => i.size)).toEqual([2]);
@@ -99,7 +99,7 @@ describe('SimulationCache — predicate path modifications', () => {
 		]);
 		const cache = new SimulationCache(store);
 
-		const result = cache.simulate({ ignoreRules: ['red', 'size4']});
+		const result = cache.simulate({ ignoreRules: ['red', 'size4'] });
 
 		expect(result.resultCount).toBe(6);
 		expect(result.wouldBeEmpty).toBe(false);
@@ -165,7 +165,7 @@ describe('SimulationCache — predicate path modifications', () => {
 		store.expression.value = new CompositeRule('or', [sizeRule(0), sizeRule(1)]);
 		const cache = new SimulationCache(store);
 
-		const result = cache.simulate({ ignoreRules: []});
+		const result = cache.simulate({ ignoreRules: [] });
 
 		expect(result.sample.map((i) => i.size)).toEqual([0, 1]);
 	});
@@ -176,7 +176,7 @@ describe('SimulationCache — predicate path modifications', () => {
 		setRules(store, [['red', colorRule('red')]]);
 		const cache = new SimulationCache(store);
 
-		const result = cache.simulate({ withRule: ['size1', sizeRule(1)]});
+		const result = cache.simulate({ withRule: ['size1', sizeRule(1)] });
 
 		expect(result.resultCount).toBe(0);
 		expect(result.wouldBeEmpty).toBe(true);
@@ -193,7 +193,7 @@ describe('SimulationCache — bitmap fast path + exclusion short-circuit', () =>
 		const spy = vi.spyOn(bitmapIndex, 'simulateIntersection');
 		const cache = new SimulationCache(store, { bitmapIndex });
 
-		const result = cache.simulate({ withRule: ['size4', sizeRule(4)]});
+		const result = cache.simulate({ withRule: ['size4', sizeRule(4)] });
 
 		expect(spy).toHaveBeenCalledTimes(1);
 		expect(result.resultCount).toBe(1);
@@ -232,7 +232,7 @@ describe('SimulationCache — bitmap fast path + exclusion short-circuit', () =>
 
 		// white {2} is disjoint from active red {0,2,4}? No — share index nothing. red is 0,2,4;
 		// white is 1,3,5 -> disjoint -> would exclude all.
-		const result = cache.simulate({ withRule: ['white', white]});
+		const result = cache.simulate({ withRule: ['white', white] });
 
 		expect(result.wouldBeEmpty).toBe(true);
 		expect(result.resultCount).toBe(0);
@@ -247,7 +247,7 @@ describe('SimulationCache — memoization + cache key', () => {
 
 		setRules(store, [['red', colorRule('red')]]);
 		const cache = new SimulationCache(store);
-		const mod: SimulationModification = { withRule: ['size4', sizeRule(4)]};
+		const mod: SimulationModification = { withRule: ['size4', sizeRule(4)] };
 
 		const first = cache.simulate(mod);
 		const second = cache.simulate(mod);
@@ -265,8 +265,8 @@ describe('SimulationCache — memoization + cache key', () => {
 		]);
 		const cache = new SimulationCache(store);
 
-		const a = cache.simulate({ ignoreRules: ['red', 'size4']});
-		const b = cache.simulate({ ignoreRules: ['size4', 'red']});
+		const a = cache.simulate({ ignoreRules: ['red', 'size4'] });
+		const b = cache.simulate({ ignoreRules: ['size4', 'red'] });
 
 		expect(b).toBe(a);
 		expect(cache.size).toBe(1);
@@ -279,9 +279,9 @@ describe('SimulationCache — memoization + cache key', () => {
 		const cache = new SimulationCache(store);
 
 		cache.simulate({ withoutRule: 'red' });
-		cache.simulate({ withSourceData: [{ color: 'red', size: 0 }]});
+		cache.simulate({ withSourceData: [{ color: 'red', size: 0 }] });
 		cache.simulate({ withExpression: null });
-		cache.simulate({ withRule: ['size2', sizeRule(2)]});
+		cache.simulate({ withRule: ['size2', sizeRule(2)] });
 		cache.simulate({});
 
 		expect(cache.size).toBe(5);
@@ -413,7 +413,7 @@ describe('SimulationCache — lifecycle', () => {
 		cache.attachExclusionGraph(exclusionGraph);
 		const spy = vi.spyOn(bitmapIndex, 'simulateIntersection');
 
-		cache.simulate({ withRule: ['size4', sizeRule(4)]});
+		cache.simulate({ withRule: ['size4', sizeRule(4)] });
 
 		expect(spy).toHaveBeenCalledTimes(1);
 	});
@@ -425,7 +425,7 @@ describe('SimulationCache — disabled memoization (enabled: false)', () => {
 
 		setRules(store, [['red', colorRule('red')]]);
 		const cache = new SimulationCache(store, { enabled: false });
-		const mod: SimulationModification = { withRule: ['size4', sizeRule(4)]};
+		const mod: SimulationModification = { withRule: ['size4', sizeRule(4)] };
 
 		const first = cache.simulate(mod);
 		const second = cache.simulate(mod);
@@ -451,7 +451,7 @@ describe('SimulationCache — disabled memoization (enabled: false)', () => {
 
 		// red {0,2,4} and white {1,3,5} are disjoint -> wouldBeEmpty, but the disabled cache
 		// must not retain it.
-		const result = cache.simulate({ withRule: ['white', white]});
+		const result = cache.simulate({ withRule: ['white', white] });
 
 		expect(result.wouldBeEmpty).toBe(true);
 		expect(cache.size).toBe(0);

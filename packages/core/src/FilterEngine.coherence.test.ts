@@ -176,7 +176,7 @@ describe('FilterEngine devtools wiring', () => {
 
 		vi.stubGlobal('__REDUX_DEVTOOLS_EXTENSION__', { connect: vi.fn(() => connection) });
 		const engine = new FilterEngine<Wine>({
-			config: { rules: [{ id: 'red', rule: { config: 'red', field: 'color', type: 'ValueRule' }}], version: 1 },
+			config: { rules: [{ id: 'red', rule: { config: 'red', field: 'color', type: 'ValueRule' } }], version: 1 },
 			sourceData: WINES,
 		});
 

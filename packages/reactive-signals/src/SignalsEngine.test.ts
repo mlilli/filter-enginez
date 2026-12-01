@@ -21,7 +21,7 @@ interface Item {
 
 describe('SignalsEngine (type shape)', () => {
 	it('is satisfied by the createSignalsEngine return value', () => {
-		const core = createFilterEngine<Item>({ sourceData: [{ price: 1 }]});
+		const core = createFilterEngine<Item>({ sourceData: [{ price: 1 }] });
 		const engine: SignalsEngine<Item> = createSignalsEngine(core);
 
 		expect(typeof engine.dispose).toBe('function');

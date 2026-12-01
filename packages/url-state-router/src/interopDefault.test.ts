@@ -56,7 +56,7 @@ describe('unwrapInteropDefault', () => {
 		// ⚠ It cannot tell a wrong `default` from a right one — it is an interop shim, not a
 		// validator. Documented by assertion so nobody mistakes it for a type guard: a host that
 		// synthesizes a `default` of the wrong shape gets that shape back, unexamined.
-		const wrongDefault = { default: { nothingUseful: true }};
+		const wrongDefault = { default: { nothingUseful: true } };
 
 		expect(unwrapInteropDefault<FakeCompressors>(wrongDefault)).toStrictEqual({ nothingUseful: true });
 	});

@@ -76,7 +76,7 @@ describe('InSetofSetsRule', () => {
 		const rule = new InSetofSetsRule<string>('size', [['xs', 's']]);
 
 		expect(rule.serialize()).toEqual({
-			config: { set: [['xs', 's']]},
+			config: { set: [['xs', 's']] },
 			field: 'size',
 			type: 'InSetofSetsRule',
 		});
@@ -117,9 +117,9 @@ describe('InSetofSetsRule', () => {
 		const rule = new InSetofSetsRule<string>('size', [['xs']], { arrayMatch: 'all' });
 
 		rule.toggleSetValues(['xl']);
-		expect(rule.config).toEqual({ arrayMatch: 'all', set: [['xs'], ['xl']]});
+		expect(rule.config).toEqual({ arrayMatch: 'all', set: [['xs'], ['xl']] });
 		rule.toggleSetValues(['xs']);
-		expect(rule.config).toEqual({ arrayMatch: 'all', set: [['xl']]});
+		expect(rule.config).toEqual({ arrayMatch: 'all', set: [['xl']] });
 	});
 
 	describe('deserialize', () => {
@@ -133,7 +133,7 @@ describe('InSetofSetsRule', () => {
 		});
 
 		it('rejects an unknown arrayMatch', () => {
-			const json = { config: { arrayMatch: 'every', set: []}, field: 'regions', type: 'InSetofSetsRule' };
+			const json = { config: { arrayMatch: 'every', set: [] }, field: 'regions', type: 'InSetofSetsRule' };
 
 			expect(() => InSetofSetsRule.deserialize(json)).toThrowError(FilterEngineRuleError);
 			expect(() => InSetofSetsRule.deserialize(json)).toThrowError(/InSetofSetsRule config\.arrayMatch/u);

@@ -19,7 +19,7 @@ describe('MemoryStorageAdapter', () => {
 
 	it('round-trips a saved value by reference', () => {
 		const adapter = new MemoryStorageAdapter();
-		const value = { entries: [1, 2, 3]};
+		const value = { entries: [1, 2, 3] };
 
 		adapter.save('k', value);
 

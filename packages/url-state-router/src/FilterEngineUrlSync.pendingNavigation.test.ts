@@ -112,7 +112,7 @@ function recorder(seen: Seen): () => null {
  * @param children - What to render inside the router.
  */
 function renderRouter(initialPath: string, ...children: ReactElement[]): void {
-	render(createElement(MemoryRouter, { initialEntries: [initialPath]}, createElement(Suspense, { fallback: 'loading' }, ...children)));
+	render(createElement(MemoryRouter, { initialEntries: [initialPath] }, createElement(Suspense, { fallback: 'loading' }, ...children)));
 }
 
 /** A price-ceiling rule change, which makes the sync write. */

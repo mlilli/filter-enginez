@@ -65,7 +65,7 @@ ruleTester.run('no-direct-mirror-mutation', noDirectMirrorMutation, {
 			code: 'store.dispatch({ type: "wines/stateUpdated" });',
 			errors: [MUTATION_ERROR],
 			filename: CONSUMER_FILE,
-			options: [{ sliceNames: ['wines']}],
+			options: [{ sliceNames: ['wines'] }],
 		},
 		{
 			// String-literal `"type"` key (exercises the Literal branch of getPropertyKeyName).
@@ -110,7 +110,7 @@ ruleTester.run('no-direct-mirror-mutation', noDirectMirrorMutation, {
 			// A custom `allowedSubpaths` exempts a non-default location.
 			code: 'filtersSlice.actions.stateUpdated({});',
 			filename: 'packages/custom-bridge/src/mirror.ts',
-			options: [{ allowedSubpaths: ['**/custom-bridge/**']}],
+			options: [{ allowedSubpaths: ['**/custom-bridge/**'] }],
 		},
 
 		// ── Pattern A negatives ───────────────────────────────────────────────────────

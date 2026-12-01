@@ -549,7 +549,7 @@ export class FilterEngine<T = unknown> {
 	 * / Deno / edge targets even though it isn't in `lib.es2022.d.ts`.
 	 */
 	private _emit(event: ChangeEvent): void {
-		const safeConsole = (globalThis as { console?: { error?: (...args: unknown[]) => void }}).console;
+		const safeConsole = (globalThis as { console?: { error?: (...args: unknown[]) => void } }).console;
 
 		for (const listener of this._subscribers) {
 			try {

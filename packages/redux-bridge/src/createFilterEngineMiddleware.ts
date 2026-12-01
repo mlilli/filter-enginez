@@ -66,15 +66,15 @@ export type ForwardableMethod =
  * @typeParam T - The item type the engine operates over (used by the data-mutation methods).
  */
 export type FilterEngineForwardEnvelope<T = unknown> =
-	| { readonly method: 'addGroup'; readonly payload: { readonly group: FilterGroup }}
-	| { readonly method: 'addRule'; readonly payload: { readonly rule: FilterRule; readonly ruleId: RuleId; }}
+	| { readonly method: 'addGroup'; readonly payload: { readonly group: FilterGroup } }
+	| { readonly method: 'addRule'; readonly payload: { readonly rule: FilterRule; readonly ruleId: RuleId; } }
 	| { readonly method: 'clearRules'; readonly payload?: Record<string, never> }
-	| { readonly method: 'removeGroup'; readonly payload: { readonly groupId: string }}
-	| { readonly method: 'removeRule'; readonly payload: { readonly ruleId: RuleId }}
+	| { readonly method: 'removeGroup'; readonly payload: { readonly groupId: string } }
+	| { readonly method: 'removeRule'; readonly payload: { readonly ruleId: RuleId } }
 	| { readonly method: 'reset'; readonly payload?: Record<string, never> }
-	| { readonly method: 'setExpression'; readonly payload: { readonly expr: CompositeRule | null }}
-	| { readonly method: 'setSourceData'; readonly payload: { readonly items: readonly T[] }}
-	| { readonly method: 'setWorkingSet'; readonly payload: { readonly items: readonly T[] }};
+	| { readonly method: 'setExpression'; readonly payload: { readonly expr: CompositeRule | null } }
+	| { readonly method: 'setSourceData'; readonly payload: { readonly items: readonly T[] } }
+	| { readonly method: 'setWorkingSet'; readonly payload: { readonly items: readonly T[] } };
 
 /**
  * The payload type for a given forward method — the inverse mapping used by `forwardToEngine`'s

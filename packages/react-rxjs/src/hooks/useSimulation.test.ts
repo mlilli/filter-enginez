@@ -13,7 +13,7 @@ describe('useSimulation', () => {
 	it('projects the count and wouldBeEmpty for a hypothetical rule', () => {
 		const engine = makeRxJsEngine<DemoItem>({ sourceData: demoData });
 		const { result } = renderHookWithEngine(
-			() => useSimulation<DemoItem>({ withRule: ['color', inSet('color', ['red'])]}),
+			() => useSimulation<DemoItem>({ withRule: ['color', inSet('color', ['red'])] }),
 			engine,
 		);
 
@@ -24,7 +24,7 @@ describe('useSimulation', () => {
 	it('flags wouldBeEmpty for a hypothetical that matches nothing', () => {
 		const engine = makeRxJsEngine<DemoItem>({ sourceData: demoData });
 		const { result } = renderHookWithEngine(
-			() => useSimulation<DemoItem>({ withRule: ['color', inSet('color', ['chartreuse'])]}),
+			() => useSimulation<DemoItem>({ withRule: ['color', inSet('color', ['chartreuse'])] }),
 			engine,
 		);
 
@@ -35,7 +35,7 @@ describe('useSimulation', () => {
 	it('re-evaluates when the active rule set changes', () => {
 		const engine = makeRxJsEngine<DemoItem>({ sourceData: demoData });
 		const { result } = renderHookWithEngine(
-			() => useSimulation<DemoItem>({ withRule: ['color', inSet('color', ['red'])]}),
+			() => useSimulation<DemoItem>({ withRule: ['color', inSet('color', ['red'])] }),
 			engine,
 		);
 

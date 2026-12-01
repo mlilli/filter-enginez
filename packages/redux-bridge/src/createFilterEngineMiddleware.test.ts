@@ -180,7 +180,7 @@ describe('createFilterEngineMiddleware', () => {
 	it('passes an unknown forward method through to next (custom-method escape hatch)', () => {
 		const { engine, invoke, next } = setup();
 		const custom = {
-			meta: { filterEngine: { method: 'customThing' as ForwardableMethod, payload: {}}},
+			meta: { filterEngine: { method: 'customThing' as ForwardableMethod, payload: {} } },
 			type: 'FILTER_ENGINE/forward/customThing',
 		};
 

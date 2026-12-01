@@ -30,14 +30,14 @@ function createStubBusy(tag: string): EngineBusyStream {
 describe('provideEngineBusy', () => {
 	it('makes the tracker injectable under the ENGINE_BUSY token', () => {
 		const busy = createStubBusy('primary');
-		const injector = Injector.create({ providers: [provideEngineBusy(busy)]});
+		const injector = Injector.create({ providers: [provideEngineBusy(busy)] });
 
 		expect(injector.get(ENGINE_BUSY)).toBe(busy);
 	});
 
 	it('returns the tracker through injectEngineBusy inside an injection context', () => {
 		const busy = createStubBusy('primary');
-		const injector = Injector.create({ providers: [provideEngineBusy(busy)]});
+		const injector = Injector.create({ providers: [provideEngineBusy(busy)] });
 
 		expect(runInInjectionContext(injector, () => injectEngineBusy())).toBe(busy);
 	});
@@ -47,7 +47,7 @@ describe('provideEngineBusy', () => {
 		// call markUserAction() and the results header reads isBusy$. Two instances would mean the
 		// header silently never observes the panel's activity.
 		const busy = createStubBusy('shared');
-		const injector = Injector.create({ providers: [provideEngineBusy(busy)]});
+		const injector = Injector.create({ providers: [provideEngineBusy(busy)] });
 
 		const first = runInInjectionContext(injector, () => injectEngineBusy());
 		const second = runInInjectionContext(injector, () => injectEngineBusy());
@@ -63,16 +63,16 @@ describe('provideEngineBusy', () => {
 		// engine, so the assertion has to check BOTH directions: the tracker resolves, and providing it
 		// does not populate the engine token.
 		const busy = createStubBusy('busy-only');
-		const injector = Injector.create({ providers: [provideEngineBusy(busy)]});
+		const injector = Injector.create({ providers: [provideEngineBusy(busy)] });
 
 		expect(injector.get(ENGINE_BUSY)).toBe(busy);
 		expect(injector.get(FILTER_ENGINE, null)).toBeNull();
 	});
 
 	it('lets a child injector override the tracker', () => {
-		const root = Injector.create({ providers: [provideEngineBusy(createStubBusy('root'))]});
+		const root = Injector.create({ providers: [provideEngineBusy(createStubBusy('root'))] });
 		const scoped = createStubBusy('scoped');
-		const child = Injector.create({ parent: root, providers: [provideEngineBusy(scoped)]});
+		const child = Injector.create({ parent: root, providers: [provideEngineBusy(scoped)] });
 
 		expect(child.get(ENGINE_BUSY)).toBe(scoped);
 	});
@@ -84,7 +84,7 @@ describe('injectEngineBusy', () => {
 	});
 
 	it('throws when no tracker was provided', () => {
-		const empty = Injector.create({ providers: []});
+		const empty = Injector.create({ providers: [] });
 
 		expect(() => runInInjectionContext(empty, () => injectEngineBusy())).toThrow();
 	});

@@ -56,8 +56,8 @@ class SpyEngine implements LoadConfigEngineTarget {
 function baseConfig(): FilterEngineConfig {
 	return {
 		rules: [
-			{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' }},
-			{ id: 'shape', rule: { config: 'round', field: 'shape', type: 'ValueRule' }},
+			{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' } },
+			{ id: 'shape', rule: { config: 'round', field: 'shape', type: 'ValueRule' } },
 		],
 		version: CURRENT_CONFIG_VERSION,
 	};
@@ -187,7 +187,7 @@ describe('resolveConfig', () => {
 				op: 'or',
 				type: 'composite',
 			},
-			rules: [...baseConfig().rules, { id: 'leaf', inline: true, rule: { config: 3, field: 'size', type: 'ValueRule' }}],
+			rules: [...baseConfig().rules, { id: 'leaf', inline: true, rule: { config: 3, field: 'size', type: 'ValueRule' } }],
 		};
 		const resolved = resolveConfig(config);
 
@@ -202,8 +202,8 @@ describe('resolveConfig', () => {
 		const config: FilterEngineConfig = {
 			expression: { children: [{ ruleId: '__inline_0', type: 'rule' }], op: 'and', type: 'composite' },
 			rules: [
-				{ id: '__inline_0', rule: { config: 'red', field: 'color', type: 'ValueRule' }},
-				{ id: '__inline_12', rule: { config: 'round', field: 'shape', type: 'ValueRule' }},
+				{ id: '__inline_0', rule: { config: 'red', field: 'color', type: 'ValueRule' } },
+				{ id: '__inline_12', rule: { config: 'round', field: 'shape', type: 'ValueRule' } },
 			],
 			version: CURRENT_CONFIG_VERSION,
 		};
@@ -214,7 +214,7 @@ describe('resolveConfig', () => {
 
 	it('registers an unmarked __inline_<n> entry when the document has no expression', () => {
 		const config: FilterEngineConfig = {
-			rules: [{ id: '__inline_0', rule: { config: 'red', field: 'color', type: 'ValueRule' }}],
+			rules: [{ id: '__inline_0', rule: { config: 'red', field: 'color', type: 'ValueRule' } }],
 			version: CURRENT_CONFIG_VERSION,
 		};
 
@@ -244,7 +244,7 @@ describe('resolveConfig', () => {
 	it('treats a versionless config as needing migration', () => {
 		// No `version` field → not equal to current → migrator runs (identity at v1) and stamps it.
 		const raw: Record<string, unknown> = {
-			rules: [{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' }}],
+			rules: [{ id: 'color', rule: { config: 'red', field: 'color', type: 'ValueRule' } }],
 		};
 
 		const resolved = resolveConfig(raw);

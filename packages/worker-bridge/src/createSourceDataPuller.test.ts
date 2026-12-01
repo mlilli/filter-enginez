@@ -134,7 +134,7 @@ describe('createSourceDataPuller', () => {
 			calls += 1;
 			const reply = await realRange(offset, count);
 
-			return calls === 2 ? { ...reply, items: []} : reply;
+			return calls === 2 ? { ...reply, items: [] } : reply;
 		};
 
 		await expect(createSourceDataPuller(scripted.engine, 4)()).resolves.toEqual(numbers(10));

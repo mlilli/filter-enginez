@@ -115,7 +115,7 @@ describe('DevtoolsPersistence', () => {
 				action: { payload: { rule: { config: {}, field: 'x', type: 'NoSuchRule' }, ruleId: 'r' }, type: 'RULE_ADDED' },
 			};
 
-			adapter.store = { entries: [null, { action: 42 }, unknownRule, serializeEntry(entry(4))]};
+			adapter.store = { entries: [null, { action: 42 }, unknownRule, serializeEntry(entry(4))] };
 			const loaded = await new DevtoolsPersistence({ adapter, key: 'k' }).load();
 
 			expect(loaded.map((e) => e.timestamp)).toEqual([4]);
@@ -150,7 +150,7 @@ describe('DevtoolsPersistence', () => {
 				action: { payload: { rule: red, ruleId: 'color' }, type: 'RULE_ADDED' },
 				nextStateSnapshot: { ...entry(5).nextStateSnapshot, expression, rules: new Map([['color', red]]) },
 			};
-			const exprEntry: ActionLogEntry = { ...entry(6), action: { payload: { expression }, type: 'EXPRESSION_SET' }};
+			const exprEntry: ActionLogEntry = { ...entry(6), action: { payload: { expression }, type: 'EXPRESSION_SET' } };
 
 			await persistence.flushNow([withRules, exprEntry]);
 			adapter.store = JSON.parse(JSON.stringify(adapter.store));
@@ -280,7 +280,7 @@ describe('DevtoolsPersistence', () => {
 			const adapter = new RecordingAdapter();
 			const persistence = new DevtoolsPersistence({ adapter, key: 'k' });
 			const predicate = new PredicateRule<unknown>(undefined, () => true);
-			const dataEntry: ActionLogEntry = { ...entry(7), action: { payload: { items: [1]}, type: 'SOURCE_DATA_SET' }};
+			const dataEntry: ActionLogEntry = { ...entry(7), action: { payload: { items: [1] }, type: 'SOURCE_DATA_SET' } };
 			const predicateEntry: ActionLogEntry = {
 				...entry(8),
 				action: { payload: { rule: predicate, ruleId: 'p' }, type: 'RULE_ADDED' },

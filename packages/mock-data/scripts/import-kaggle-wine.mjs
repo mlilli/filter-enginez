@@ -265,14 +265,16 @@ function extractTastingNotes(description) {
  */
 function transformRow(row, index, tier) {
 	const [
-		, country,
+		,
+		country,
 		description,
 		designation,
 		pointsRaw,
 		priceRaw,
 		province,
 		region1,
-		region2, , , title,
+		region2, , ,
+		title,
 		variety,
 		winery,
 	] = row;

@@ -38,7 +38,7 @@ function declaredSchema(): string {
 function installedTurboDirectory(): string {
 	const require = createRequire(import.meta.url);
 
-	return dirname(require.resolve('turbo/package.json', { paths: [REPO_ROOT]}));
+	return dirname(require.resolve('turbo/package.json', { paths: [REPO_ROOT] }));
 }
 
 /** The version of that installed package. */

@@ -116,7 +116,7 @@ describe('CompositeRule', () => {
 			expect(serialized.type).toBe('CompositeRule');
 			expect(serialized.field).toBeUndefined();
 			// Children are serialized (not held by reference), so the tree is structuredClone-safe.
-			expect(serialized.config).toEqual({ op: 'and', rules: [child.serialize()]});
+			expect(serialized.config).toEqual({ op: 'and', rules: [child.serialize()] });
 		});
 
 		it('serializes nested composites all the way down', () => {

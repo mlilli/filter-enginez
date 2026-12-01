@@ -41,7 +41,7 @@ interface IDBOpenDBRequest {
 	error: { message: string } | null;
 	onerror: (() => void) | null;
 	onsuccess: (() => void) | null;
-	onupgradeneeded: ((event: { target: { result: IDBDatabase }}) => void) | null;
+	onupgradeneeded: ((event: { target: { result: IDBDatabase } }) => void) | null;
 	result: IDBDatabase;
 }
 interface IDBDatabase {

@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { buildConfigs } from './configs.js';
 
 describe('buildConfigs', () => {
-	const pluginStub = { rules: {}};
+	const pluginStub = { rules: {} };
 	const configs = buildConfigs(pluginStub);
 
 	it('builds a recommended preset that enables the mirror-mutation rule only', () => {

@@ -97,24 +97,24 @@ describe('inSet', () => {
 
 		expect(rule).toBeInstanceOf(InSetRule);
 		expect(rule.field).toBe('varietal');
-		expect(rule.config).toEqual({ set: ['pinot', 'merlot']});
+		expect(rule.config).toEqual({ set: ['pinot', 'merlot'] });
 		expect(rule.action({ varietal: 'merlot' }, rule)).toBe(true);
 		expect(rule.action({ varietal: 'syrah' }, rule)).toBe(false);
 	});
 
 	it('accepts a { set } config object form', () => {
-		const rule = inSet<string>('varietal', { set: ['syrah']});
+		const rule = inSet<string>('varietal', { set: ['syrah'] });
 
 		expect(rule).toBeInstanceOf(InSetRule);
-		expect(rule.config).toEqual({ set: ['syrah']});
+		expect(rule.config).toEqual({ set: ['syrah'] });
 		expect(rule.action({ varietal: 'syrah' }, rule)).toBe(true);
 	});
 
 	it('passes arrayMatch through from the config form', () => {
-		const rule = inSet<string>('payment', { arrayMatch: 'all', set: ['card', 'cash']});
+		const rule = inSet<string>('payment', { arrayMatch: 'all', set: ['card', 'cash'] });
 
-		expect(rule.config).toEqual({ arrayMatch: 'all', set: ['card', 'cash']});
-		expect(rule.action({ payment: ['card']}, rule)).toBe(false);
+		expect(rule.config).toEqual({ arrayMatch: 'all', set: ['card', 'cash'] });
+		expect(rule.action({ payment: ['card'] }, rule)).toBe(false);
 	});
 });
 
@@ -124,7 +124,7 @@ describe('inSetofSets', () => {
 
 		expect(rule).toBeInstanceOf(InSetofSetsRule);
 		expect(rule.field).toBe('size');
-		expect(rule.config).toEqual({ set: [['xs', 's'], ['xl']]});
+		expect(rule.config).toEqual({ set: [['xs', 's'], ['xl']] });
 		expect(rule.action({ size: 's' }, rule)).toBe(true);
 		expect(rule.action({ size: 'm' }, rule)).toBe(false);
 	});
@@ -132,14 +132,14 @@ describe('inSetofSets', () => {
 	it('passes the arrayMatch option through', () => {
 		const rule = inSetofSets<string>('sizes', [['xs'], ['xl']], { arrayMatch: 'all' });
 
-		expect(rule.config).toEqual({ arrayMatch: 'all', set: [['xs'], ['xl']]});
-		expect(rule.action({ sizes: ['xs']}, rule)).toBe(false);
+		expect(rule.config).toEqual({ arrayMatch: 'all', set: [['xs'], ['xl']] });
+		expect(rule.action({ sizes: ['xs'] }, rule)).toBe(false);
 	});
 
 	it('defaults to an empty set-of-sets (no-op)', () => {
 		const rule = inSetofSets<string>('size');
 
-		expect(rule.config).toEqual({ set: []});
+		expect(rule.config).toEqual({ set: [] });
 		expect(rule.action({ size: 'anything' }, rule)).toBe(true);
 	});
 });
@@ -217,8 +217,8 @@ describe('geo', () => {
 		expect(rule).toBeInstanceOf(GeoProximityRule);
 		expect(rule.field).toBe('location');
 		expect(rule.config).toEqual({ center, radiusKm: 5 });
-		expect(rule.action({ location: { lat: 37.7956, lng: -122.3938 }}, rule)).toBe(true);
-		expect(rule.action({ location: { lat: 40.7128, lng: -74.006 }}, rule)).toBe(false);
+		expect(rule.action({ location: { lat: 37.7956, lng: -122.3938 } }, rule)).toBe(true);
+		expect(rule.action({ location: { lat: 40.7128, lng: -74.006 } }, rule)).toBe(false);
 	});
 });
 

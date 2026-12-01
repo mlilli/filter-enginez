@@ -105,8 +105,8 @@ describe('FilterEngine — acceleration.simulationCache', () => {
 			sourceData: SAMPLE,
 		});
 
-		const first = engine.simulate({ withRule: ['red', value('color', 'red')]});
-		const second = engine.simulate({ withRule: ['red', value('color', 'red')]});
+		const first = engine.simulate({ withRule: ['red', value('color', 'red')] });
+		const second = engine.simulate({ withRule: ['red', value('color', 'red')] });
 
 		expect(first.resultCount).toBe(2);
 		expect(second.resultCount).toBe(2);
@@ -118,8 +118,8 @@ describe('FilterEngine — acceleration.simulationCache', () => {
 	it('true (default) memoizes identical simulations', () => {
 		const engine = new FilterEngine<Item>({ sourceData: SAMPLE });
 
-		const first = engine.simulate({ withRule: ['red', value('color', 'red')]});
-		const second = engine.simulate({ withRule: ['red', value('color', 'red')]});
+		const first = engine.simulate({ withRule: ['red', value('color', 'red')] });
+		const second = engine.simulate({ withRule: ['red', value('color', 'red')] });
 
 		// Content-identical modifications fold to the same cache key -> same instance served.
 		expect(second).toBe(first);

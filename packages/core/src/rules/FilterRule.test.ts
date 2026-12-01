@@ -78,17 +78,17 @@ describe('FilterRule.getFieldValue', () => {
 	it('resolves a dotted string path via getPath', () => {
 		const rule = new TestRule('address.city');
 
-		expect(rule.extract({ address: { city: 'Napa' }})).toBe('Napa');
+		expect(rule.extract({ address: { city: 'Napa' } })).toBe('Napa');
 	});
 
 	it('tries each path of a string-array field and returns the first defined match', () => {
 		const rule = new TestRule(['mailingAddress.city', 'address.city']);
 
 		// First path is undefined; second path resolves.
-		expect(rule.extract({ address: { city: 'Sonoma' }})).toBe('Sonoma');
+		expect(rule.extract({ address: { city: 'Sonoma' } })).toBe('Sonoma');
 		// First path resolves and short-circuits before the second.
 		expect(
-			rule.extract({ address: { city: 'Sonoma' }, mailingAddress: { city: 'Paso Robles' }}),
+			rule.extract({ address: { city: 'Sonoma' }, mailingAddress: { city: 'Paso Robles' } }),
 		).toBe('Paso Robles');
 	});
 

@@ -144,7 +144,7 @@ describe('configuration errors (FilterEngineConfigError)', () => {
 
 	it('SimilaritySearch: no configuration, or no data accessors → SIMILARITY_NOT_CONFIGURED', () => {
 		const unconfigured = new SimilaritySearch<Item>({ getSourceData: () => ITEMS, getSourceDataVersion: () => 1 });
-		const withoutAccessors = new SimilaritySearch<Item>({ attributes: ['color']});
+		const withoutAccessors = new SimilaritySearch<Item>({ attributes: ['color'] });
 
 		expect(caught(() => unconfigured.findSimilar({ color: 'red' }))).toMatchObject({ code: 'SIMILARITY_NOT_CONFIGURED' });
 		expect(caught(() => withoutAccessors.findSimilar({ color: 'red' }))).toMatchObject({ code: 'SIMILARITY_NOT_CONFIGURED' });
@@ -244,7 +244,7 @@ describe('rule errors (FilterEngineRuleError)', () => {
 		['DateRangeRule', { mode: 'day', preset: 'this-year' }, 'DateRangeRule config.today must be a YYYY-MM-DD calendar day'],
 	])('resolveConfig: a %s bound that is not a number or null → RULE_INVALID_SERIALIZED_CONFIG', (type, config, message) => {
 		const error = caught(() => resolveConfig({
-			rules: [{ id: 'bound', rule: { config, field: 'color', type }}],
+			rules: [{ id: 'bound', rule: { config, field: 'color', type } }],
 			version: CURRENT_CONFIG_VERSION,
 		}));
 

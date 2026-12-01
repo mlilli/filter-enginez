@@ -53,7 +53,7 @@ describe('composeFlatExpression', () => {
 		const [standalone, group] = expression.config.rules;
 
 		expect(standalone).toBe(a);
-		expect(composite(group ?? null).config).toEqual({ op: 'or', rules: [b, c]});
+		expect(composite(group ?? null).config).toEqual({ op: 'or', rules: [b, c] });
 	});
 
 	it('skips unregistered and duplicate ids, unwraps one-member groups and drops empty ones', () => {

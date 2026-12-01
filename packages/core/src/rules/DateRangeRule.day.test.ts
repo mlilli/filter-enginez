@@ -242,7 +242,7 @@ describe.each(['UTC', 'America/Denver', 'Pacific/Auckland'])('DateRangeRule in T
 		});
 
 		it('applies the preset\'s calendar when filtering', () => {
-			vi.useFakeTimers({ now: Date.UTC(2026, 2, 1, 3), toFake: ['Date']});
+			vi.useFakeTimers({ now: Date.UTC(2026, 2, 1, 3), toFake: ['Date'] });
 			const utc = new DateRangeRule('at', { preset: 'this-month', timeZone: 'utc' });
 			const local = new DateRangeRule('at', { preset: 'this-month', timeZone: 'local' });
 			// 03:00 UTC on March 1 is still February 28 in Denver, so its month is February.

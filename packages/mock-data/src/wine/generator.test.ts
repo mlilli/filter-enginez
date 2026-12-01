@@ -77,7 +77,11 @@ describe('portable arithmetic', () => {
 
 	it('inverts the normal distribution to Acklam\'s accuracy, symmetrically', () => {
 		const known: readonly (readonly [probability: number, quantile: number])[] = [
-			[0.5, 0], [0.8413447460685429, 1], [0.9772498680518208, 2], [0.9986501019683699, 3], [0.0013498980316301, -3],
+			[0.5, 0],
+			[0.8413447460685429, 1],
+			[0.9772498680518208, 2],
+			[0.9986501019683699, 3],
+			[0.0013498980316301, -3],
 		];
 
 		for (const [probability, expected] of known) {

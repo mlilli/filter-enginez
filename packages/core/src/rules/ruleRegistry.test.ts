@@ -57,7 +57,7 @@ class CustomRule extends FilterRule {
 	 */
 	constructor(field?: FieldExtractor, values: readonly string[] = []) {
 		super(field);
-		this.config = { values: [...values]};
+		this.config = { values: [...values] };
 	}
 }
 
@@ -320,7 +320,7 @@ describe('RuleRegistry', () => {
 			const restored = registry.deserialize(original.serialize());
 
 			expect(restored).toBeInstanceOf(CustomRule);
-			expect(restored.config).toEqual({ values: ['pinot', 'merlot']});
+			expect(restored.config).toEqual({ values: ['pinot', 'merlot'] });
 			expect(restored.action({ varietal: 'merlot' }, restored)).toBe(true);
 			expect(restored.action({ varietal: 'syrah' }, restored)).toBe(false);
 		});
@@ -331,7 +331,7 @@ describe('RuleRegistry', () => {
 			const restored = registry.deserialize(original.serialize());
 
 			expect(restored).toBeInstanceOf(InSetRule);
-			expect(restored.config).toEqual({ set: ['pinot', 'merlot']});
+			expect(restored.config).toEqual({ set: ['pinot', 'merlot'] });
 			expect(restored.action({ varietal: 'merlot' }, restored)).toBe(true);
 			expect(restored.action({ varietal: 'syrah' }, restored)).toBe(false);
 		});

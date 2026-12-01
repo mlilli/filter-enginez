@@ -30,7 +30,7 @@ describe('store/index barrel', () => {
 		const store = new barrel.InternalStore<number>([1, 2, 3]);
 		const dispatcher = new barrel.Dispatcher<number>(store);
 
-		dispatcher.dispatch({ payload: { items: [9]}, type: 'WORKING_SET_SET' });
+		dispatcher.dispatch({ payload: { items: [9] }, type: 'WORKING_SET_SET' });
 		expect(store.workingSet.value).toEqual([9]);
 
 		const snapshot = barrel.captureSnapshot(store);

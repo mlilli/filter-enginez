@@ -20,7 +20,7 @@ interface Item {
 
 describe('RxJsEngine (type shape)', () => {
 	it('is satisfied by the createRxJsEngine return value', () => {
-		const core = createFilterEngine<Item>({ sourceData: [{ price: 1 }]});
+		const core = createFilterEngine<Item>({ sourceData: [{ price: 1 }] });
 		const engine: RxJsEngine<Item> = createRxJsEngine(core);
 
 		expect(typeof engine.dispose).toBe('function');

@@ -71,7 +71,7 @@ describe('exportConfig', () => {
 
 		engine.rules.set('color', new ValueRule('color', 'red'));
 
-		const config = exportConfig(engine, { label: 'My Filters', metadata: { theme: 'dark' }});
+		const config = exportConfig(engine, { label: 'My Filters', metadata: { theme: 'dark' } });
 
 		expect(config.label).toBe('My Filters');
 		expect(config.metadata).toEqual({ theme: 'dark' });
@@ -187,7 +187,7 @@ describe('exportConfig', () => {
 
 		expect(exportConfig(engine).rules).toEqual([
 			{ id: 'color', rule: registered.serialize() },
-			{ id: '__inline_0', inline: true, rule: { config: 'round', field: 'shape', type: 'ValueRule' }},
+			{ id: '__inline_0', inline: true, rule: { config: 'round', field: 'shape', type: 'ValueRule' } },
 		]);
 	});
 

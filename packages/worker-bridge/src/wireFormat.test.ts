@@ -44,7 +44,7 @@ function wireOf(action: Action, source?: LogSource): ReturnType<typeof toWireAct
 		nextStateSnapshot: snapshot,
 		previousStateSnapshot: snapshot,
 		timestamp: 1234,
-		...(source !== undefined && { meta: { source }}),
+		...(source !== undefined && { meta: { source } }),
 	};
 
 	return toWireActionLogEntry(entry);
@@ -134,7 +134,7 @@ describe('toWireActionLogEntry', () => {
 
 	it('summarizes group add / remove with the group id', () => {
 		const added = wireOf({
-			payload: { group: { composition: 'or', filterIds: ['a'], id: 'grp' }},
+			payload: { group: { composition: 'or', filterIds: ['a'], id: 'grp' } },
 			type: 'GROUP_ADDED',
 		});
 
@@ -168,10 +168,10 @@ describe('toWireActionLogEntry', () => {
 	it('summarizes reset / clear / source-data / working-set actions', () => {
 		expect(wireOf({ type: 'RESET' }).summary).toBe('reset engine');
 		expect(wireOf({ type: 'RULES_CLEARED' }).summary).toBe('cleared all rules');
-		expect(wireOf({ payload: { items: [1, 2, 3]}, type: 'SOURCE_DATA_SET' }).summary)
+		expect(wireOf({ payload: { items: [1, 2, 3] }, type: 'SOURCE_DATA_SET' }).summary)
 			.toBe('setSourceData (3 items)');
 		expect(wireOf({ type: 'WORKING_SET_RESET' }).summary).toBe('reset working set to source data');
-		expect(wireOf({ payload: { items: [1, 2]}, type: 'WORKING_SET_SET' }).summary)
+		expect(wireOf({ payload: { items: [1, 2] }, type: 'WORKING_SET_SET' }).summary)
 			.toBe('setWorkingSet (2 items)');
 	});
 

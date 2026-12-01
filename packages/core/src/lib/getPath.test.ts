@@ -26,28 +26,28 @@ describe('getPath', () => {
 	});
 
 	it('resolves a dotted path', () => {
-		expect(getPath({ a: { b: { c: 42 }}}, 'a.b.c')).toBe(42);
+		expect(getPath({ a: { b: { c: 42 } } }, 'a.b.c')).toBe(42);
 	});
 
 	it('resolves an unquoted array index', () => {
-		expect(getPath({ tags: ['x', 'y', 'z']}, 'tags[1]')).toBe('y');
+		expect(getPath({ tags: ['x', 'y', 'z'] }, 'tags[1]')).toBe('y');
 	});
 
 	it('resolves an index followed by a dotted key', () => {
-		expect(getPath({ items: [{ name: 'first' }, { name: 'second' }]}, 'items[1].name')).toBe('second');
+		expect(getPath({ items: [{ name: 'first' }, { name: 'second' }] }, 'items[1].name')).toBe('second');
 	});
 
 	it('resolves a double-quoted bracket key containing a dot', () => {
-		expect(getPath({ meta: { 'weird.key': 1 }}, 'meta["weird.key"]')).toBe(1);
+		expect(getPath({ meta: { 'weird.key': 1 } }, 'meta["weird.key"]')).toBe(1);
 	});
 
 	it('resolves a single-quoted bracket key containing a dot', () => {
-		expect(getPath({ meta: { 'weird.key': 7 }}, "meta['weird.key']")).toBe(7);
+		expect(getPath({ meta: { 'weird.key': 7 } }, "meta['weird.key']")).toBe(7);
 	});
 
 	it('short-circuits to undefined when a mid-path segment is missing', () => {
 		expect(getPath({ a: 1 }, 'b.c')).toBeUndefined();
-		expect(getPath({ a: { b: null }}, 'a.b.c')).toBeUndefined();
+		expect(getPath({ a: { b: null } }, 'a.b.c')).toBeUndefined();
 	});
 });
 

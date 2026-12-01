@@ -9,15 +9,6 @@
  * to avoid the dual-tool conflict surface.
  */
 export const stylisticRules = {
-	'stylistic/array-bracket-newline': ['error', 'consistent'],
-	'stylistic/array-bracket-spacing': [
-		'error',
-		'never',
-		{
-			objectsInArrays: false,
-		},
-	],
-	'stylistic/array-element-newline': ['error', 'consistent'],
 	'stylistic/arrow-parens': ['error', 'always'],
 	'stylistic/brace-style': 'error',
 	'stylistic/comma-dangle': ['error', 'always-multiline'],
@@ -32,16 +23,21 @@ export const stylisticRules = {
 	],
 	'stylistic/keyword-spacing': 'error',
 	'stylistic/line-comment-position': 'off',
-	'stylistic/new-parens': ['error', 'always'],
-	'stylistic/no-trailing-spaces': 'error',
-	'stylistic/object-curly-spacing': [
+	// Every list in brackets or braces: one line, with a space inside braces and none inside brackets,
+	// or one item per line. Parentheses and angle brackets (arguments, parameters, type parameters) are
+	// left to the rules that format them. It replaces array-bracket-newline, array-bracket-spacing,
+	// array-element-newline and object-curly-spacing, which @stylistic/eslint-plugin 6 deprecated.
+	'stylistic/list-style': [
 		'error',
-		'always',
 		{
-			arraysInObjects: false,
-			objectsInObjects: false,
+			overrides: {
+				'()': 'off',
+				'<>': 'off',
+			},
 		},
 	],
+	'stylistic/new-parens': ['error', 'always'],
+	'stylistic/no-trailing-spaces': 'error',
 	'stylistic/one-var-declaration-per-line': 'error',
 	'stylistic/padded-blocks': ['error', 'never'],
 	// Replaces the deprecated `newline-after-var` + `newline-before-return`.
@@ -49,8 +45,8 @@ export const stylisticRules = {
 	// line before `return` statements.
 	'stylistic/padding-line-between-statements': [
 		'error',
-		{ blankLine: 'always', next: '*', prev: ['const', 'let', 'var']},
-		{ blankLine: 'any', next: ['const', 'let', 'var'], prev: ['const', 'let', 'var']},
+		{ blankLine: 'always', next: '*', prev: ['const', 'let', 'var'] },
+		{ blankLine: 'any', next: ['const', 'let', 'var'], prev: ['const', 'let', 'var'] },
 		{ blankLine: 'always', next: 'return', prev: '*' },
 	],
 	'stylistic/quote-props': ['error', 'as-needed'],

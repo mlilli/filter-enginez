@@ -44,7 +44,7 @@ function reactVersionFromRoot(): string {
 	return execFileSync(
 		process.execPath,
 		['-e', 'process.stdout.write(require("module").createRequire(process.cwd() + "/")("react").version)'],
-		{ cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, NODE_PATH: resolve(REPO_ROOT, 'node_modules/.pnpm/node_modules') }},
+		{ cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, NODE_PATH: resolve(REPO_ROOT, 'node_modules/.pnpm/node_modules') } },
 	);
 }
 

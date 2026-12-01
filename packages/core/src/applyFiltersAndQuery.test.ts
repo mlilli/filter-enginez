@@ -414,7 +414,7 @@ describe('runFilterBundleQuery — containsAll chip groups', () => {
 	function project(
 		rules: ReadonlyMap<RuleId, FilterRule>,
 	): Map<string, { projectedCount: number; wouldBeEmpty: boolean; }> {
-		const bundle = runFilterBundleQuery(listings, rules, { chipGroups: [group]});
+		const bundle = runFilterBundleQuery(listings, rules, { chipGroups: [group] });
 
 		return new Map(
 			(bundle.chipGroups[0]?.candidates ?? []).map((c) => [
@@ -470,7 +470,7 @@ describe('runFilterBundleQuery — containsAll chip groups', () => {
 
 	it('skips items whose field is not an array', () => {
 		const malformed = [{ features: 'pool', kind: 'house' }, { features: null, kind: 'house' }];
-		const bundle = runFilterBundleQuery(malformed, ruleMap(), { chipGroups: [group]});
+		const bundle = runFilterBundleQuery(malformed, ruleMap(), { chipGroups: [group] });
 
 		expect(bundle.chipGroups[0]?.candidates.every((c) => c.projectedCount === 0)).toBe(true);
 	});
@@ -478,7 +478,7 @@ describe('runFilterBundleQuery — containsAll chip groups', () => {
 	it('skips non-string array members and counts a repeated value once', () => {
 		// A corpus is free to repeat a value; double-counting would overstate the projection.
 		const messy = [{ features: ['pool', 'pool', 42, null, 'garage'], kind: 'house' }];
-		const bundle = runFilterBundleQuery(messy, ruleMap(), { chipGroups: [group]});
+		const bundle = runFilterBundleQuery(messy, ruleMap(), { chipGroups: [group] });
 		const byValue = new Map(
 			(bundle.chipGroups[0]?.candidates ?? []).map((c) => [c.value, c.projectedCount]),
 		);
@@ -489,7 +489,7 @@ describe('runFilterBundleQuery — containsAll chip groups', () => {
 
 	it('ignores array members that match no candidate', () => {
 		const extra = [{ features: ['pool', 'helipad'], kind: 'house' }];
-		const bundle = runFilterBundleQuery(extra, ruleMap(), { chipGroups: [group]});
+		const bundle = runFilterBundleQuery(extra, ruleMap(), { chipGroups: [group] });
 
 		expect(bundle.chipGroups[0]?.candidates).toHaveLength(3);
 		expect(bundle.chipGroups[0]?.candidates[0]).toEqual({
@@ -517,10 +517,10 @@ describe('runFilterBundleQuery — array-valued fields', () => {
 	}
 
 	const venues: readonly Venue[] = [
-		{ kind: 'cafe', payment: ['card', 'cash'], regions: ['it-pie', 'it-ven']},
-		{ kind: 'bar', payment: ['card'], regions: ['fr-bdx']},
-		{ kind: 'cafe', payment: ['cash', 'cash', 7, null], regions: ['it-pie', 'fr-bdx']},
-		{ kind: 'bar', payment: [], regions: []},
+		{ kind: 'cafe', payment: ['card', 'cash'], regions: ['it-pie', 'it-ven'] },
+		{ kind: 'bar', payment: ['card'], regions: ['fr-bdx'] },
+		{ kind: 'cafe', payment: ['cash', 'cash', 7, null], regions: ['it-pie', 'fr-bdx'] },
+		{ kind: 'bar', payment: [], regions: [] },
 		{ kind: 'cafe', payment: 'cash' },
 	];
 
@@ -538,7 +538,7 @@ describe('runFilterBundleQuery — array-valued fields', () => {
 	 * @returns Candidate value → projected count
 	 */
 	function projectPayment(rules: ReadonlyMap<RuleId, FilterRule>): Map<string, number> {
-		const bundle = runFilterBundleQuery(venues, rules, { chipGroups: [paymentGroup]});
+		const bundle = runFilterBundleQuery(venues, rules, { chipGroups: [paymentGroup] });
 
 		return new Map((bundle.chipGroups[0]?.candidates ?? []).map((c) => [c.value, c.projectedCount]));
 	}
@@ -549,15 +549,15 @@ describe('runFilterBundleQuery — array-valued fields', () => {
 	});
 
 	it('projects an arrayMatch "any" rule disjunctively: each candidate alone', () => {
-		const rules = ruleMap(['payment', inSet('payment', { arrayMatch: 'any', set: ['card']})]);
+		const rules = ruleMap(['payment', inSet('payment', { arrayMatch: 'any', set: ['card'] })]);
 
 		expect(projectPayment(rules)).toEqual(new Map([['card', 2], ['cash', 3], ['voucher', 0]]));
 	});
 
 	it('projects an arrayMatch "all" rule conjunctively: on top of what it already requires', () => {
 		// Requiring card leaves venues 0 and 1; adding cash leaves venue 0 alone.
-		const rules = ruleMap(['payment', inSet('payment', { arrayMatch: 'all', set: ['card']})]);
-		const bundle = runFilterBundleQuery(venues, rules, { chipGroups: [paymentGroup]});
+		const rules = ruleMap(['payment', inSet('payment', { arrayMatch: 'all', set: ['card'] })]);
+		const bundle = runFilterBundleQuery(venues, rules, { chipGroups: [paymentGroup] });
 
 		expect(projectPayment(rules)).toEqual(new Map([['card', 2], ['cash', 1], ['voucher', 0]]));
 		expect(bundle.chipGroups[0]?.candidates[0]?.projectedCount).toBe(bundle.resultCount);
@@ -588,7 +588,7 @@ describe('runFilterBundleQuery — array-valued fields', () => {
 			ruleId: 'origin',
 		};
 		const counts = (rules: ReadonlyMap<RuleId, FilterRule>): readonly number[] =>
-			(runFilterBundleQuery(venues, rules, { chipGroups: [regionGroup]}).chipGroups[0]?.candidates ?? [])
+			(runFilterBundleQuery(venues, rules, { chipGroups: [regionGroup] }).chipGroups[0]?.candidates ?? [])
 				.map((c) => c.projectedCount);
 
 		// Venue 0 holds both Italian leaves and counts once toward Italy.
@@ -609,7 +609,7 @@ describe('runFilterBundleQuery — array-valued fields', () => {
 			ruleId: 'origin',
 		};
 		const rules = ruleMap(['origin', new HierarchicalRule('regions', { arrayMatch: 'all', selected: ['it'], tree })]);
-		const bundle = runFilterBundleQuery(venues, rules, { chipGroups: [regionGroup]});
+		const bundle = runFilterBundleQuery(venues, rules, { chipGroups: [regionGroup] });
 
 		// Italy is required (venues 0 and 2); France on top of it leaves venue 2.
 		expect(bundle.chipGroups[0]?.candidates.map((c) => c.projectedCount)).toEqual([2, 1]);

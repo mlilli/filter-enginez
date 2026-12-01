@@ -27,7 +27,7 @@ describe('ConfigMigrator', () => {
 	it('defaults a config with no version field to version 1 then stamps current', () => {
 		const migrator = new ConfigMigrator();
 
-		const out = migrator.migrate({ rules: []});
+		const out = migrator.migrate({ rules: [] });
 
 		// startingVersion defaults to 1; loop is a no-op at current=1; final stamp lands.
 		expect(out.version).toBe(CURRENT_CONFIG_VERSION);
@@ -37,7 +37,7 @@ describe('ConfigMigrator', () => {
 		const migrator = new ConfigMigrator();
 
 		// A versionless doc carrying a bogus inner field — the stamp must win.
-		const out = migrator.migrate({ label: 'kept', rules: []});
+		const out = migrator.migrate({ label: 'kept', rules: [] });
 
 		expect(out.version).toBe(CURRENT_CONFIG_VERSION);
 		expect(out.label).toBe('kept');

@@ -87,8 +87,8 @@ export class InSetRule<V = unknown> extends FilterRule {
 	constructor(field: FieldExtractor, initialSet: readonly V[] = [], options: ArrayMatchOptions = {}) {
 		super(field);
 		this.config = options.arrayMatch === undefined
-			? { set: [...initialSet]}
-			: { arrayMatch: options.arrayMatch, set: [...initialSet]};
+			? { set: [...initialSet] }
+			: { arrayMatch: options.arrayMatch, set: [...initialSet] };
 	}
 
 	/**

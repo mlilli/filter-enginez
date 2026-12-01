@@ -224,7 +224,10 @@ export function exposeFilterEngineWorker<ItemTypes extends Readonly<Record<strin
 
 			if (devtools === undefined) {
 				const empty: WireDevtoolsState = {
-					canRedo: false, canUndo: false, currentIndex: -1, total: 0,
+					canRedo: false,
+					canUndo: false,
+					currentIndex: -1,
+					total: 0,
 				};
 
 				return empty;
@@ -442,7 +445,7 @@ export function exposeFilterEngineWorker<ItemTypes extends Readonly<Record<strin
 					serializedRule as unknown as SerializedRule,
 				);
 
-				effectiveMod = { ...modification, withRule: [id, reconstructed]};
+				effectiveMod = { ...modification, withRule: [id, reconstructed] };
 			}
 
 			return ensure(engine).simulate(effectiveMod);

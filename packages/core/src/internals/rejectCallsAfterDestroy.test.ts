@@ -36,7 +36,7 @@ describe('FilterEngine after destroy()', () => {
 	});
 
 	it.each(publicEngineMethodNames())('%s() throws FilterEngineDestroyedError naming itself', async (methodName) => {
-		const engine = new FilterEngine<{ readonly color: string }>({ sourceData: [{ color: 'red' }]});
+		const engine = new FilterEngine<{ readonly color: string }>({ sourceData: [{ color: 'red' }] });
 		const method = (engine as unknown as Record<string, (...args: unknown[]) => unknown>)[methodName];
 
 		await engine.destroy();
@@ -55,7 +55,7 @@ describe('FilterEngine after destroy()', () => {
 	});
 
 	it('reports isDestroyed, keeps destroy() idempotent, and works normally before destroy', async () => {
-		const engine = new FilterEngine<{ readonly color: string }>({ sourceData: [{ color: 'red' }]});
+		const engine = new FilterEngine<{ readonly color: string }>({ sourceData: [{ color: 'red' }] });
 
 		expect(engine.isDestroyed).toBe(false);
 		expect(engine.getResultCount()).toBe(1);
@@ -66,7 +66,7 @@ describe('FilterEngine after destroy()', () => {
 	});
 
 	it('leaves an unsubscribe obtained before destroy() callable', async () => {
-		const engine = new FilterEngine({ sourceData: []});
+		const engine = new FilterEngine({ sourceData: [] });
 		const unsubscribe = engine.subscribe(() => undefined);
 
 		await engine.destroy();

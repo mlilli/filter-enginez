@@ -53,8 +53,8 @@ describe('BloomMembershipRule', () => {
 	it('treats a non-primitive field value (object/array) as absent → false', () => {
 		const rule = new BloomMembershipRule('tags', buildFilter(['a', 'b']));
 
-		expect(rule.action({ tags: ['a', 'b']}, rule)).toBe(false);
-		expect(rule.action({ tags: { nested: true }}, rule)).toBe(false);
+		expect(rule.action({ tags: ['a', 'b'] }, rule)).toBe(false);
+		expect(rule.action({ tags: { nested: true } }, rule)).toBe(false);
 	});
 
 	it('treats a null/undefined field value as absent (false), never probing the filter', () => {

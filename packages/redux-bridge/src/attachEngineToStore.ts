@@ -129,7 +129,7 @@ export function attachEngineToStore<T>(
 					...base,
 					mode: engine.getExpression() !== null ? 'expression' : 'flat-map',
 					resultCount: engine.getResultCount(),
-					...(shouldIncludeResults ? { results: [...engine.getResults()]} : {}),
+					...(shouldIncludeResults ? { results: [...engine.getResults()] } : {}),
 				};
 			case 'reset':
 				// Wholesale event — full snapshot is the safest payload. Clear the tracked
@@ -145,7 +145,7 @@ export function attachEngineToStore<T>(
 				return {
 					...base,
 					resultCount: engine.getResultCount(),
-					...(shouldIncludeResults ? { results: [...engine.getResults()]} : {}),
+					...(shouldIncludeResults ? { results: [...engine.getResults()] } : {}),
 				};
 			case 'rule:added':
 			case 'rule:changed':
@@ -158,7 +158,7 @@ export function attachEngineToStore<T>(
 					...base,
 					activeRuleIds: [...engine.getActiveRuleIds()],
 					resultCount: engine.getResultCount(),
-					...(shouldIncludeResults ? { results: [...engine.getResults()]} : {}),
+					...(shouldIncludeResults ? { results: [...engine.getResults()] } : {}),
 					lastChangeRuleId,
 					lastChangeTimestamp,
 				};

@@ -59,20 +59,20 @@ describe('GeoProximityRule', () => {
 	it('fails when lat is not a number', () => {
 		const rule = new GeoProximityRule('location', { center: ferryBuilding, radiusKm: 5 });
 
-		expect(rule.action({ location: { lat: 'x', lng: -122.3937 }}, rule)).toBe(false);
+		expect(rule.action({ location: { lat: 'x', lng: -122.3937 } }, rule)).toBe(false);
 	});
 
 	it('fails when lng is not a number', () => {
 		const rule = new GeoProximityRule('location', { center: ferryBuilding, radiusKm: 5 });
 
-		expect(rule.action({ location: { lat: 37.7955, lng: null }}, rule)).toBe(false);
+		expect(rule.action({ location: { lat: 37.7955, lng: null } }, rule)).toBe(false);
 	});
 
 	describe('extractCoords', () => {
 		const rule = new GeoProximityRule('location', { center: ferryBuilding, radiusKm: 5 });
 
 		it('returns the validated coordinate pair for a well-formed field', () => {
-			expect(rule.extractCoords({ location: { lat: 1, lng: 2 }})).toEqual({ lat: 1, lng: 2 });
+			expect(rule.extractCoords({ location: { lat: 1, lng: 2 } })).toEqual({ lat: 1, lng: 2 });
 		});
 
 		it('returns undefined when the field is missing', () => {
@@ -80,11 +80,11 @@ describe('GeoProximityRule', () => {
 		});
 
 		it('returns undefined when lat is not a number', () => {
-			expect(rule.extractCoords({ location: { lat: 'x', lng: 2 }})).toBeUndefined();
+			expect(rule.extractCoords({ location: { lat: 'x', lng: 2 } })).toBeUndefined();
 		});
 
 		it('returns undefined when lng is not a number', () => {
-			expect(rule.extractCoords({ location: { lat: 1, lng: null }})).toBeUndefined();
+			expect(rule.extractCoords({ location: { lat: 1, lng: null } })).toBeUndefined();
 		});
 	});
 
@@ -126,7 +126,7 @@ describe('GeoProximityRule', () => {
 			const rule = GeoProximityRule.deserialize(JSON.parse(JSON.stringify(original.serialize())) as SerializedRule);
 
 			expect(rule.config).toEqual({ center: ferryBuilding, radiusKm: Number.POSITIVE_INFINITY });
-			expect(rule.action({ location: { lat: -33.8688, lng: 151.2093 }}, rule)).toBe(true);
+			expect(rule.action({ location: { lat: -33.8688, lng: 151.2093 } }, rule)).toBe(true);
 		});
 
 		it('carries extra keys over, in the config and in the center', () => {

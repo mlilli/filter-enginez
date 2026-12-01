@@ -61,7 +61,7 @@ describe.each(['on', 'off'] as const)('FilterEngine filter groups (bitmap %s)', 
 	it('simulates with the groups applied', () => {
 		const engine = engineWithColors();
 
-		expect(engine.simulate({ withRule: ['white', value('color', 'rose')]}).resultCount).toBe(3);
+		expect(engine.simulate({ withRule: ['white', value('color', 'rose')] }).resultCount).toBe(3);
 		expect(engine.simulate({ withoutRule: 'red' }).resultCount).toBe(1);
 	});
 
@@ -76,13 +76,13 @@ describe.each(['on', 'off'] as const)('FilterEngine filter groups (bitmap %s)', 
 
 	it('reports results without facets from applyFiltersAndQuery while the group is disjunctive', () => {
 		const engine = engineWithColors();
-		const bundle = engine.applyFiltersAndQuery({ fields: [{ fieldKey: 'price', ruleId: 'cheap' }]});
+		const bundle = engine.applyFiltersAndQuery({ fields: [{ fieldKey: 'price', ruleId: 'cheap' }] });
 
 		expect([...bundle.resultIndices]).toEqual([0, 1, 3]);
 		expect(bundle.fields).toEqual([]);
 
 		engine.removeRule('white');
-		expect(engine.applyFiltersAndQuery({ fields: [{ fieldKey: 'price', ruleId: 'cheap' }]}).fields).toHaveLength(1);
+		expect(engine.applyFiltersAndQuery({ fields: [{ fieldKey: 'price', ruleId: 'cheap' }] }).fields).toHaveLength(1);
 	});
 
 	it('keeps an "and" group equivalent to plain AND on every path', () => {

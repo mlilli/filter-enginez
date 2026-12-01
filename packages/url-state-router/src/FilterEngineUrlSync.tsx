@@ -91,7 +91,7 @@ function rememberWrite(pending: string[], serialized: string): void {
 /** Where the router's current entry can be read: a data router's state, or a history navigator. */
 interface RouterSource {
 	/** The data router, under `<RouterProvider>`; `null` under a declarative router. */
-	readonly dataRouter: { readonly router: { readonly state: { readonly location: Location }}} | null;
+	readonly dataRouter: { readonly router: { readonly state: { readonly location: Location } } } | null;
 	/** The navigator; the declarative routers' is a history object, which exposes `location`. */
 	readonly navigator: { readonly location?: Location } & Navigator;
 }

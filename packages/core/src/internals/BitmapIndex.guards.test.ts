@@ -78,7 +78,7 @@ describe('BitmapIndex.simulateIntersection — exactness declines', () => {
 
 		store.workingSet.value = store.sourceData.value.slice(0, 2);
 
-		expect(new BitmapIndex(store, 'bitmap').simulateIntersection({ withRule: ['r', new ValueRule('size', 1)]})).toBeNull();
+		expect(new BitmapIndex(store, 'bitmap').simulateIntersection({ withRule: ['r', new ValueRule('size', 1)] })).toBeNull();
 	});
 
 	it('declines when the hypothetical rule joins an "or" group with a registered rule', () => {
@@ -88,8 +88,8 @@ describe('BitmapIndex.simulateIntersection — exactness declines', () => {
 		store.rules.value = new Map<string, FilterRule>([['red', new ValueRule('color', 'red')]]);
 		store.groups.value = [{ composition: 'or', filterIds: ['red', 'one'], id: 'g' }];
 
-		expect(index.simulateIntersection({ withRule: ['one', new ValueRule('size', 1)]})).toBeNull();
-		expect(index.simulateIntersection({ withRule: ['other', new ValueRule('size', 2)]})).toEqual([{ color: 'red', size: 2 }]);
+		expect(index.simulateIntersection({ withRule: ['one', new ValueRule('size', 1)] })).toBeNull();
+		expect(index.simulateIntersection({ withRule: ['other', new ValueRule('size', 2)] })).toEqual([{ color: 'red', size: 2 }]);
 	});
 });
 

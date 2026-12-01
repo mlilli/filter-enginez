@@ -50,8 +50,8 @@ describe('dataset filter-configs', () => {
 
 	it('skips no-country origins and renders a province-less country as a leaf node', () => {
 		const tree = buildOriginTree([
-			{ origin: { country: '', province: 'Ignored', region: '', subregion: '' }},
-			{ origin: { country: 'Nowhere', province: '', region: '', subregion: '' }},
+			{ origin: { country: '', province: 'Ignored', region: '', subregion: '' } },
+			{ origin: { country: 'Nowhere', province: '', region: '', subregion: '' } },
 		]);
 		const [node] = tree.children;
 
@@ -64,9 +64,9 @@ describe('dataset filter-configs', () => {
 		// Hand-built rather than read from a corpus, so every level's "no children" branch is reached
 		// by name and asserted exactly, whichever corpus a machine has.
 		const tree = buildOriginTree([
-			{ origin: { country: 'Spain', province: 'Galicia', region: '', subregion: '' }},
-			{ origin: { country: 'France', province: 'Bordeaux', region: 'Graves', subregion: '' }},
-			{ origin: { country: 'France', province: 'Bordeaux', region: 'Left Bank', subregion: 'Pauillac' }},
+			{ origin: { country: 'Spain', province: 'Galicia', region: '', subregion: '' } },
+			{ origin: { country: 'France', province: 'Bordeaux', region: 'Graves', subregion: '' } },
+			{ origin: { country: 'France', province: 'Bordeaux', region: 'Left Bank', subregion: 'Pauillac' } },
 		]);
 
 		expect(tree).toStrictEqual({

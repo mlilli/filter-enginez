@@ -67,7 +67,7 @@ describe('snapshotCodec', () => {
 
 	it.each<Action>([
 		{ payload: { expression: null }, type: 'EXPRESSION_SET' },
-		{ payload: { group: { composition: 'and', filterIds: ['a'], id: 'g' }}, type: 'GROUP_ADDED' },
+		{ payload: { group: { composition: 'and', filterIds: ['a'], id: 'g' } }, type: 'GROUP_ADDED' },
 		{ payload: { groupId: 'g' }, type: 'GROUP_REMOVED' },
 		{ payload: { ruleId: 'r' }, type: 'RULE_REMOVED' },
 		{ type: 'RESET' },
@@ -87,8 +87,8 @@ describe('snapshotCodec', () => {
 	});
 
 	it('has no encoded form for data-replacing actions', () => {
-		expect(serializeAction({ payload: { items: []}, type: 'SOURCE_DATA_SET' })).toBeNull();
-		expect(serializeAction({ payload: { items: []}, type: 'WORKING_SET_SET' })).toBeNull();
+		expect(serializeAction({ payload: { items: [] }, type: 'SOURCE_DATA_SET' })).toBeNull();
+		expect(serializeAction({ payload: { items: [] }, type: 'WORKING_SET_SET' })).toBeNull();
 	});
 
 	it('encodes and revives a whole entry, keeping its metadata', () => {
@@ -124,8 +124,8 @@ describe('snapshotCodec', () => {
 		};
 
 		expect(serializeEntry(entry)).toBeNull();
-		expect(serializeEntry({ ...entry, action: { payload: { items: []}, type: 'SOURCE_DATA_SET' }})).toBeNull();
+		expect(serializeEntry({ ...entry, action: { payload: { items: [] }, type: 'SOURCE_DATA_SET' } })).toBeNull();
 		expect(deserializeEntry(undefined)).toBeNull();
-		expect(deserializeEntry({ action: { type: 'RESET' }})).toBeNull();
+		expect(deserializeEntry({ action: { type: 'RESET' } })).toBeNull();
 	});
 });

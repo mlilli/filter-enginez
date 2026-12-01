@@ -66,7 +66,7 @@ interface MinifiedCoreModule {
 	readonly CompositeRule: new (
 		op: 'and',
 		rules: readonly unknown[],
-	) => { serialize(): { readonly type: string }};
+	) => { serialize(): { readonly type: string } };
 	readonly FilterEngineConfigError: MinifiedErrorClass;
 	readonly FilterEngineDestroyedError: MinifiedErrorClass;
 	readonly FilterEngineError: MinifiedErrorClass;
@@ -78,7 +78,7 @@ interface MinifiedCoreModule {
 	readonly RangeRule: new (
 		field: string,
 		config: { readonly max: number; readonly min: number },
-	) => { serialize(): { readonly type: string }};
+	) => { serialize(): { readonly type: string } };
 	readonly ruleRegistry: {
 		[Symbol.iterator](): IterableIterator<[string, { readonly ruleTypeName: string }]>;
 		deserialize(json: { readonly type: string }): object;
@@ -186,7 +186,7 @@ const MINIFIERS: readonly MinifierUnderTest[] = [
 
 			const result = await build({
 				build: {
-					lib: { entry: CORE_ENTRY, formats: ['es']},
+					lib: { entry: CORE_ENTRY, formats: ['es'] },
 					// The whole point. Vite defaults production builds to minified; being explicit
 					// keeps a future default change from turning this suite vacuous.
 					minify: true,

@@ -294,7 +294,7 @@ describe('createSignalsEngineFromAsync', () => {
 			// RAW value's presence for exactly that reason.
 			const { engine, fake } = await setup();
 
-			fake.state.expression = { config: { op: 'or', rules: []}, type: 'NoSuchRuleType' } as unknown as CompositeRule;
+			fake.state.expression = { config: { op: 'or', rules: [] }, type: 'NoSuchRuleType' } as unknown as CompositeRule;
 			fake.emit({ next: fake.state.expression, previous: null, type: 'expression' });
 			await flush();
 
