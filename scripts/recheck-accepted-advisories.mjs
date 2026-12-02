@@ -195,6 +195,114 @@ function majorOf(range) {
 }
 
 /**
+ * The versions of `name` the lockfile resolves, sorted and deduplicated.
+ *
+ * @remarks
+ * Local, no network: the keys of `pnpm-lock.yaml`'s `snapshots` section. A premise that rests on having
+ * read a package's code holds only for the version that was read.
+ *
+ * @param {string} name - Package name, scoped names included.
+ * @returns {string[]} The versions, e.g. `['0.2.0']`.
+ */
+function lockfileVersions(name) {
+	const lockfile = readFileSync(join(ROOT, 'pnpm-lock.yaml'), 'utf8');
+	const snapshots = lockfile.slice(lockfile.indexOf('\nsnapshots:\n'));
+	const versions = new Set();
+
+	for (const line of snapshots.split('\n')) {
+		const entry = /^ {2}'?(?<key>@?[^@\s']+)@(?<version>[^(:'\s]+)/u.exec(line);
+
+		if (entry?.groups !== undefined && entry.groups['key'] === name) {
+			versions.add(entry.groups['version'] ?? '');
+		}
+	}
+
+	return [...versions].sort();
+}
+
+/**
+ * The packages that resolve minimatch 10, and how each moves to 11.
+ *
+ * @remarks
+ * Each moves to minimatch 11 with its own next release, which its parents' ranges admit (typescript-estree
+ * ships in lockstep with typescript-eslint). `via` and `from` name a package that moves only through a
+ * parent's release allowing a major (none does here). Both minimatch acceptances read it.
+ *
+ * @type {Readonly<Record<string, { via?: string, from?: number }>>}
+ */
+const MINIMATCH_MOVES = {
+	'@eslint/config-array': {},
+	'@typescript-eslint/typescript-estree': {},
+	eslint: {},
+	'eslint-plugin-jsx-a11y-x': {},
+	typedoc: {},
+};
+
+/**
+ * Which packages resolve a minimatch older than a fix, and whether each can move to one.
+ *
+ * @param {string} patchedIn - The first fixed version, e.g. `11.0.1`.
+ * @returns {Promise<{ installable: string[], quarantined: string[], unfixed: string[], unread: string[], vulnerable: string[] }>}
+ *   The dependents on an older minimatch, those {@link MINIMATCH_MOVES} does not know, and, for the
+ *   rest, whether their latest release is on minimatch 11 and past the quarantine.
+ */
+async function minimatchStatus(patchedIn) {
+	const vulnerable = lockfileDependents('minimatch', (version) => compareVersions(version, patchedIn) < 0);
+	const unread = vulnerable.filter((dependent) => !Object.hasOwn(MINIMATCH_MOVES, dependent));
+	const quarantine = releaseAgeMs();
+	/** @type {string[]} */
+	const installable = [];
+	/** @type {string[]} */
+	const quarantined = [];
+	/** @type {string[]} */
+	const unfixed = [];
+
+	for (const dependent of vulnerable) {
+		const move = MINIMATCH_MOVES[dependent];
+
+		if (move === undefined) {
+			continue;
+		}
+
+		const owner = move.via ?? dependent;
+		const latest = await latestManifest(owner);
+		const range = latest.dependencies?.[move.via === undefined ? 'minimatch' : dependent];
+		const label = move.via === undefined
+			? `${dependent}@${latest.version} (minimatch ${range ?? 'dropped'})`
+			: `${dependent} via ${owner}@${latest.version} (${dependent} ${range ?? 'dropped'})`;
+
+		if (range !== undefined && !(majorOf(range) >= (move.from ?? 11))) {
+			unfixed.push(label);
+			continue;
+		}
+
+		const clears = (await publishedAt(owner, latest.version)) + quarantine;
+
+		if (clears <= Date.now()) {
+			installable.push(label);
+		} else {
+			quarantined.push(`${label}, installable from ${new Date(clears).toISOString().slice(0, 16)}Z`);
+		}
+	}
+
+	return { installable, quarantined, unfixed, unread, vulnerable };
+}
+
+/**
+ * The line a minimatch acceptance reports.
+ *
+ * @param {Awaited<ReturnType<typeof minimatchStatus>>} status - {@link minimatchStatus}'s result.
+ * @param {string} patchedIn - The first fixed version.
+ * @returns {string} What was found.
+ */
+function minimatchDetail(status, patchedIn) {
+	return `minimatch < ${patchedIn} resolved for: ${status.vulnerable.join(', ') || 'none'}; `
+		+ `no fix yet: ${status.unfixed.join(', ') || 'none'}; `
+		+ `fixed, inside the quarantine: ${status.quarantined.join(', ') || 'none'}; `
+		+ `fixed and installable: ${status.installable.join(', ') || 'none'}`;
+}
+
+/**
  * The accepted advisories and the PRECONDITION each acceptance rests on.
  *
  * @remarks
@@ -222,76 +330,53 @@ const ACCEPTED = [
 	},
 	{
 		async check() {
-			// Each was read for `optimizationLevel`; none sets it, so each runs at the default 1. Each moves
-			// to minimatch 11 with its own next release, which its parents' ranges admit (typescript-estree
-			// ships in lockstep with typescript-eslint).
-			/** @type {Record<string, { via?: string, from?: number }>} */
-			const moves = {
-				'@eslint/config-array': {},
-				'@typescript-eslint/typescript-estree': {},
-				eslint: {},
-				'eslint-plugin-jsx-a11y-x': {},
-				typedoc: {},
-			};
-			// Patched in 11.0.1. Only the dependents that resolve an older minimatch matter.
-			const vulnerable = lockfileDependents('minimatch', (version) => compareVersions(version, '11.0.1') < 0);
-			const unread = vulnerable.filter((dependent) => !Object.hasOwn(moves, dependent));
-			const quarantine = releaseAgeMs();
-			/** @type {string[]} */
-			const installable = [];
-			/** @type {string[]} */
-			const quarantined = [];
-			/** @type {string[]} */
-			const unfixed = [];
+			// Each dependent was read for `optimizationLevel`; none sets it, so each runs at the default 1.
+			const status = await minimatchStatus('11.0.1');
+			let action = `${status.unread.join(', ')} now resolve(s) minimatch 10 — check whether it sets optimizationLevel >= 2`;
 
-			for (const dependent of vulnerable) {
-				const move = moves[dependent];
-
-				if (move === undefined) {
-					continue;
-				}
-
-				const owner = move.via ?? dependent;
-				const latest = await latestManifest(owner);
-				const range = latest.dependencies?.[move.via === undefined ? 'minimatch' : dependent];
-				const label = move.via === undefined
-					? `${dependent}@${latest.version} (minimatch ${range ?? 'dropped'})`
-					: `${dependent} via ${owner}@${latest.version} (${dependent} ${range ?? 'dropped'})`;
-
-				if (range !== undefined && !(majorOf(range) >= (move.from ?? 11))) {
-					unfixed.push(label);
-					continue;
-				}
-
-				const clears = (await publishedAt(owner, latest.version)) + quarantine;
-
-				if (clears <= Date.now()) {
-					installable.push(label);
-				} else {
-					quarantined.push(`${label}, installable from ${new Date(clears).toISOString().slice(0, 16)}Z`);
-				}
-			}
-
-			let action = `${unread.join(', ')} now resolve(s) minimatch 10 — check whether it sets optimizationLevel >= 2`;
-
-			if (vulnerable.length === 0) {
+			if (status.vulnerable.length === 0) {
 				action = 'nothing in the lockfile resolves minimatch < 11.0.1 any more — retire this acceptance';
-			} else if (installable.length > 0) {
-				action = `upgrade ${installable.join(', ')}: past the quarantine and on minimatch 11. `
+			} else if (status.installable.length > 0) {
+				action = `upgrade ${status.installable.join(', ')}: past the quarantine and on minimatch 11. `
 					+ 'Retire this acceptance once nothing resolves minimatch < 11.0.1';
 			}
 
 			return {
 				action,
-				detail: `minimatch < 11.0.1 resolved for: ${vulnerable.join(', ') || 'none'}; `
-					+ `no fix yet: ${unfixed.join(', ') || 'none'}; `
-					+ `fixed, inside the quarantine: ${quarantined.join(', ') || 'none'}; `
-					+ `fixed and installable: ${installable.join(', ') || 'none'}`,
-				holds: vulnerable.length > 0 && unread.length === 0 && installable.length === 0,
+				detail: minimatchDetail(status, '11.0.1'),
+				holds: status.vulnerable.length > 0 && status.unread.length === 0 && status.installable.length === 0,
 			};
 		},
 		ghsa: 'GHSA-g3hv-75wg-m249',
 		premise: 'every package resolving minimatch 10 has no release on 11 past the quarantine, and no caller in the lockfile sets optimizationLevel >= 2',
+		severity: 'moderate',
+	},
+	{
+		async check() {
+			// The version of each dependent whose code was read for `minimatch.escape`: neither calls it.
+			// eslint-plugin-jsx-a11y-x calls only `minimatch(name, pattern)`, and typedoc's file discovery
+			// builds its patterns without escaping.
+			/** @type {Record<string, string>} */
+			const reviewed = { 'eslint-plugin-jsx-a11y-x': '0.2.0', typedoc: '0.28.20' };
+			const status = await minimatchStatus('11.0.8');
+			const unreviewed = status.vulnerable.filter((dependent) => lockfileVersions(dependent).join() !== reviewed[dependent]);
+			let action = `${unreviewed.join(', ')} resolve(s) minimatch < 11.0.8 at a version nobody read — check whether it calls minimatch.escape`;
+
+			if (status.vulnerable.length === 0) {
+				action = 'nothing in the lockfile resolves minimatch < 11.0.8 any more — retire this acceptance';
+			} else if (status.installable.length > 0) {
+				action = `upgrade ${status.installable.join(', ')}: past the quarantine and on minimatch 11. `
+					+ 'Retire this acceptance once nothing resolves minimatch < 11.0.8';
+			}
+
+			return {
+				action,
+				detail: `${minimatchDetail(status, '11.0.8')}; read for escape: ${status.vulnerable.map((dependent) => `${dependent}@${lockfileVersions(dependent).join('/')}`).join(', ') || 'none'}`,
+				holds: status.vulnerable.length > 0 && unreviewed.length === 0 && status.installable.length === 0,
+			};
+		},
+		ghsa: 'GHSA-c859-jr93-m5j4',
+		premise: 'every package resolving minimatch < 11.0.8 is at the version read, none calls minimatch.escape, and none has a release on 11 past the quarantine',
 		severity: 'moderate',
 	},
 ];

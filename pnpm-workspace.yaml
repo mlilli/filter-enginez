@@ -219,6 +219,14 @@ overrides:
 #     tooling, and every pattern comes from a committed config file. `scripts/recheck-accepted-advisories.mjs` fails
 #     once any dependent has a release on minimatch 11 past the quarantine, or a new package starts depending on it.
 #
+#   - GHSA-c859-jr93-m5j4 (minimatch, moderate) — ACCEPTED: NO IN-MAJOR FIX, and no caller reaches the vulnerable
+#     code. `minimatch.escape()` can return a pattern that matches more or less than the literal it was given. Patched
+#     only in `>=11.0.8` against a resolved `10.2.6`, for the same two dependents as the advisory above, and the same
+#     `Minimatch#matchOne` removal rules out an override. Neither calls `escape`: `eslint-plugin-jsx-a11y-x` 0.2.0
+#     calls only `minimatch(name, pattern)`, and typedoc 0.28.20 builds its patterns without it.
+#     `scripts/recheck-accepted-advisories.mjs` fails once either resolves another version (whose code nobody has
+#     read), any dependent has a release on minimatch 11 past the quarantine, or a new package starts depending on it.
+#
 #   Not suppressed here, and why:
 #
 #   - GHSA-vfj7-8cjw-p6xm (braces) — GitHub withdrew the advisory on 2026-10-23, so pnpm audit no longer reports it
@@ -250,3 +258,4 @@ auditConfig:
   ignoreGhsas:
     - GHSA-238p-pmpm-9mq7
     - GHSA-g3hv-75wg-m249
+    - GHSA-c859-jr93-m5j4
