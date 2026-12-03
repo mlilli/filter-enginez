@@ -1,5 +1,12 @@
 # @filter-enginez/angular-rxjs
 
+## 0.0.8
+
+### Patch Changes
+
+- Updated dependencies [436d5e1]
+  - @filter-enginez/reactive-rxjs@0.0.8
+
 ## 0.0.7
 
 ### Patch Changes
