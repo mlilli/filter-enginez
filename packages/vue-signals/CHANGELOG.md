@@ -1,5 +1,13 @@
 # @filter-enginez/vue-signals
 
+## 0.0.8
+
+### Patch Changes
+
+- Updated dependencies [436d5e1]
+  - @filter-enginez/core@0.3.0
+  - @filter-enginez/reactive-signals@0.0.8
+
 ## 0.0.7
 
 ### Patch Changes
