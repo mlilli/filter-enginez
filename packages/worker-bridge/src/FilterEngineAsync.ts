@@ -36,6 +36,7 @@ import type {
 	RuleId,
 	SimulationModification,
 	SimulationResult,
+	SourceChanges,
 	Unsubscribe,
 } from '@filter-enginez/core';
 
@@ -145,6 +146,18 @@ export interface FilterEngineAsync<T> {
 	 */
 	getSourceDataRange?(offset: number, count: number): Promise<SourceDataRange<T>>;
 	resetWorkingSet(): Promise<void>;
+	/**
+	 * Change the source data in place, as core's `engine.applySourceChanges` does: only the changed items
+	 * cross the boundary, and the engine brings its indexes up to date instead of rebuilding them. The
+	 * hosted engine needs `itemKey`, given by its factory.
+	 *
+	 * @remarks
+	 * Optional, so an engine implemented over another transport stays a valid `FilterEngineAsync`.
+	 * `wrapInWorker`'s facade always provides it.
+	 *
+	 * @param changes - What to upsert and what to remove
+	 */
+	applySourceChanges?(changes: SourceChanges<T>): Promise<void>;
 	setSourceData(items: readonly T[]): Promise<void>;
 	setWorkingSet(items: readonly T[]): Promise<void>;
 

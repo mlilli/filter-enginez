@@ -7,7 +7,7 @@
  * precedent), keyed per field, so the bitmap it produces composes with the other rules' bitmaps
  * in one native intersection. Two posting maps, built **lazily and separately**:
  *
- *   - `words` — `word → RoaringBitmap32` of source-data indices whose field contains that whole
+ *   - `words` — `word → RoaringBitmap32` of the slots whose item's field contains that whole
  *     word. Powers `allWords` **authoritatively**: `queryAllWords` ANDs the query words' postings
  *     and the result IS the passing set (no confirm). Built only when a `'allWords'` rule asks.
  *   - `trigrams` — `trigram → RoaringBitmap32` of indices whose field contains that character
@@ -29,9 +29,10 @@
  * its postings and its predicate always agree. Case-sensitive `allWords` and multi-key fuzzy are
  * bypassed upstream (see `textPlan`), so no index ever has to serve them.
  *
- * **Lazy build + version invalidation.** Each posting map builds on first use and rebuilds when the
- * store's `sourceDataVersion` advances (a whole rebuild — the same coarse invalidation the bitmap
- * and spatial layers use). Items whose extracted text is `undefined` (missing / non-string field)
+ * **Lazy build, kept current.** Each posting map builds on first use. Postings hold slots
+ * (`SourceSlots`), not positions; after an in-place source change, a map catches up on its next use by taking
+ * each changed slot out of the old item's tokens and into the new item's, and rebuilds only when the slots
+ * were laid out afresh (`setSourceData`) or the change log no longer reaches back to it. Items whose extracted text is `undefined` (missing / non-string field)
  * are skipped entirely; they can never match a text query. Postings are `runOptimize`d after build
  * so dense runs compress.
  *
@@ -52,10 +53,8 @@ import { createRoaringBitmap } from './roaringInit.js';
  * @typeParam T - The source-data item type
  */
 export class TextInvertedIndex<T> {
-	private _trigrams: Map<string, RoaringBitmap32> | undefined;
-	private _trigramsVersion = -1;
-	private _words: Map<string, RoaringBitmap32> | undefined;
-	private _wordsVersion = -1;
+	private _trigrams: Postings | undefined;
+	private _words: Postings | undefined;
 
 	/**
 	 * @param _store - The engine's store — source of the data + the version counter
@@ -75,14 +74,13 @@ export class TextInvertedIndex<T> {
 	 * lazily, so callers never need to gate on this.
 	 */
 	get isReady(): boolean {
-		const version = this._store.sourceDataVersion.value;
+		const now = this._store.slots.sequence;
 
-		return (this._words !== undefined && this._wordsVersion === version)
-			|| (this._trigrams !== undefined && this._trigramsVersion === version);
+		return isCurrent(this._words, now) || isCurrent(this._trigrams, now);
 	}
 
 	/**
-	 * The exact set of source-data indices whose field contains EVERY query word (as a whole word)
+	 * The exact set of slots whose item's field contains EVERY query word (as a whole word)
 	 * — the AND of the per-word postings.
 	 *
 	 * @param queryWords - The (already-lowercased, distinct-enough) query words. An empty list, or
@@ -114,7 +112,7 @@ export class TextInvertedIndex<T> {
 	}
 
 	/**
-	 * The candidate source-data indices for a fuzzy pattern — those sharing at least
+	 * The candidate slots for a fuzzy pattern — those sharing at least
 	 * `minSharedTrigrams` of the pattern's distinct trigrams. A provable SUPERSET of the Fuse
 	 * matches (the sound bound guarantees no real match is dropped); the caller MUST confirm them
 	 * with the exact Fuse search before treating any as a match.
@@ -136,7 +134,7 @@ export class TextInvertedIndex<T> {
 	 */
 	queryFuzzyCandidates(patternTrigrams: readonly string[], minSharedTrigrams: number): readonly number[] {
 		const trigrams = this._ensureTrigrams();
-		const counts = new Uint16Array(this._store.sourceData.value.length);
+		const counts = new Uint16Array(this._store.slots.items.length);
 
 		for (const trigram of patternTrigrams) {
 			const posting = trigrams.get(trigram);
@@ -166,37 +164,73 @@ export class TextInvertedIndex<T> {
 	/** Drop both posting maps. Next query rebuilds from scratch. */
 	clear(): void {
 		this._trigrams = undefined;
-		this._trigramsVersion = -1;
 		this._words = undefined;
-		this._wordsVersion = -1;
 	}
 
 	// ─── Internal ──────────────────────────────────────────────────────────
 
-	/** Get (lazily building / rebuilding on a version bump) the whole-word posting map. */
+	/** Get (lazily building, or catching up with the source data) the whole-word posting map. */
 	private _ensureWords(): Map<string, RoaringBitmap32> {
-		const version = this._store.sourceDataVersion.value;
+		this._words = this._current(this._words, wordsOf);
 
-		if (this._words !== undefined && this._wordsVersion === version) {
-			return this._words;
-		}
-		this._words = this._buildPostings((normalizedText) => new Set(extractWords(normalizedText)));
-		this._wordsVersion = version;
-
-		return this._words;
+		return this._words.map;
 	}
 
-	/** Get (lazily building / rebuilding on a version bump) the character-trigram posting map. */
+	/** Get (lazily building, or catching up with the source data) the character-trigram posting map. */
 	private _ensureTrigrams(): Map<string, RoaringBitmap32> {
-		const version = this._store.sourceDataVersion.value;
+		this._trigrams = this._current(this._trigrams, distinctTrigrams);
 
-		if (this._trigrams !== undefined && this._trigramsVersion === version) {
-			return this._trigrams;
+		return this._trigrams.map;
+	}
+
+	/**
+	 * A posting map brought up to date: as it is when nothing changed; caught up slot by slot after an
+	 * in-place change; built afresh when there is none yet, or it can no longer catch up.
+	 *
+	 * @param postings - The map as it stands, if built
+	 * @param tokenize - Maps one item's folded field text to its distinct tokens
+	 * @returns The current map
+	 */
+	private _current(postings: Postings | undefined, tokenize: Tokenize): Postings {
+		// Read the version so a computed that consults the postings reruns on every source-data change.
+		void this._store.sourceDataVersion.value;
+		const { slots } = this._store;
+		const now = slots.sequence;
+
+		if (postings === undefined) {
+			return { map: this._buildPostings(tokenize), sequence: now };
 		}
-		this._trigrams = this._buildPostings((normalizedText) => distinctTrigrams(normalizedText));
-		this._trigramsVersion = version;
+		if (isCurrent(postings, now)) {
+			return postings;
+		}
+		const changes = slots.changesSince(postings.sequence);
 
-		return this._trigrams;
+		if (changes === null) {
+			return { map: this._buildPostings(tokenize), sequence: now };
+		}
+		for (const { next, previous, slot } of changes) {
+			for (const token of this._tokensOf(previous, tokenize)) {
+				takeFrom(postings.map, token, slot);
+			}
+			for (const token of this._tokensOf(next, tokenize)) {
+				addTo(postings.map, token, slot);
+			}
+		}
+
+		return { map: postings.map, sequence: now };
+	}
+
+	/**
+	 * An item's distinct tokens, as its postings hold them; none for no item or no text.
+	 *
+	 * @param item - The item, or `undefined` for an empty slot
+	 * @param tokenize - Maps folded text to distinct tokens
+	 * @returns The tokens
+	 */
+	private _tokensOf(item: T | undefined, tokenize: Tokenize): Iterable<string> {
+		const text = item === undefined ? undefined : this._getText(item);
+
+		return text === undefined ? [] : tokenize(foldText(text, this._fold));
 	}
 
 	/**
@@ -207,29 +241,13 @@ export class TextInvertedIndex<T> {
 	 *
 	 * @param tokenize - Maps one item's already-lowercased field text to its distinct tokens
 	 */
-	private _buildPostings(tokenize: (normalizedText: string) => Iterable<string>): Map<string, RoaringBitmap32> {
+	private _buildPostings(tokenize: Tokenize): Map<string, RoaringBitmap32> {
 		const map = new Map<string, RoaringBitmap32>();
-		const items = this._store.sourceData.value;
+		const items = this._store.slots.items;
 
-		for (let i = 0; i < items.length; i++) {
-			const item = items[i];
-
-			if (item === undefined) {
-				continue;
-			}
-			const text = this._getText(item);
-
-			if (text === undefined) {
-				continue;
-			}
-			for (const token of tokenize(foldText(text, this._fold))) {
-				let posting = map.get(token);
-
-				if (posting === undefined) {
-					posting = createRoaringBitmap();
-					map.set(token, posting);
-				}
-				posting.add(i);
+		for (let slot = 0; slot < items.length; slot++) {
+			for (const token of this._tokensOf(items[slot], tokenize)) {
+				addTo(map, token, slot);
 			}
 		}
 		for (const posting of map.values()) {
@@ -237,5 +255,72 @@ export class TextInvertedIndex<T> {
 		}
 
 		return map;
+	}
+}
+
+/** Maps one item's folded field text to its distinct tokens. */
+type Tokenize = (normalizedText: string) => Iterable<string>;
+
+/** A posting map and where it stands against the store's slots. */
+interface Postings {
+	readonly map: Map<string, RoaringBitmap32>;
+	/** The slots' sequence it was built or caught up at. */
+	readonly sequence: number;
+}
+
+/**
+ * An item's distinct whole words.
+ *
+ * @param normalizedText - Its folded text
+ * @returns The words
+ */
+const wordsOf: Tokenize = (normalizedText) => new Set(extractWords(normalizedText));
+
+/**
+ * Whether a posting map is built and caught up with the slots.
+ *
+ * @param postings - The map, if built
+ * @param now - The slots' sequence now
+ * @returns `true` when it is
+ */
+function isCurrent(postings: Postings | undefined, now: number): boolean {
+	return postings !== undefined && postings.sequence === now;
+}
+
+/**
+ * Add a slot to a token's posting, making the posting on first use.
+ *
+ * @param map - The postings
+ * @param token - The token
+ * @param slot - The slot
+ */
+function addTo(map: Map<string, RoaringBitmap32>, token: string, slot: number): void {
+	let posting = map.get(token);
+
+	if (posting === undefined) {
+		posting = createRoaringBitmap();
+		map.set(token, posting);
+	}
+	posting.add(slot);
+}
+
+/**
+ * Take a slot out of a token's posting, dropping the posting once empty.
+ *
+ * @param map - The postings
+ * @param token - The token
+ * @param slot - The slot
+ */
+function takeFrom(map: Map<string, RoaringBitmap32>, token: string, slot: number): void {
+	const posting = map.get(token);
+
+	/* v8 ignore start -- defensive: an item's tokens were posted when it went in; only an item changed in place, which the engine does not support, can lack one */
+	if (posting === undefined) {
+		return;
+	}
+	/* v8 ignore stop */
+	posting.remove(slot);
+	if (posting.size === 0) {
+		map.delete(token);
 	}
 }

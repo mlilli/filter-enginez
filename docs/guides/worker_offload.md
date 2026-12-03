@@ -156,10 +156,10 @@ declare const asyncEngine: FilterEngineAsync<Wine>;
 const engine = await createSignalsEngineFromAsync(asyncEngine, { sourceDataChunkSize: 2_000 });
 ```
 
-The copy is made at boot and again only when the worker's source data is replaced (`setSourceData`). Every slice carries
-a `revision` that changes when it is: a copy that sees the revision move between slices starts over, so it never mixes
-two corpora, and a `reset` or a time-travel jump checks the revision with an empty range and keeps the copy the adapter
-already holds.
+The copy is made at boot and again whenever the worker's source data changes (`setSourceData`, `applySourceChanges`).
+Every slice carries a `revision` that changes when it does: a copy that sees the revision move between slices starts
+over, so it never mixes two corpora, and a `reset` or a time-travel jump checks the revision with an empty range and
+keeps the copy the adapter already holds.
 
 `createSourceDataPuller(engine, chunkSize?)` is the function the adapters use, exported for code that reads the source
 data itself. `getSourceDataRange` is optional on `FilterEngineAsync`: an engine over another transport may leave it out,

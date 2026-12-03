@@ -19,7 +19,7 @@
  * @packageDocumentation
  */
 
-import type { FilterEngine } from '@filter-enginez/core';
+import type { FilterEngine, SourceChanges } from '@filter-enginez/core';
 
 import type { FilterEngineAsync, SourceDataRange } from './FilterEngineAsync.js';
 
@@ -50,6 +50,9 @@ export interface WorkerEngineInitConfig {
  * @typeParam T - The item type the engine operates over
  */
 export interface WorkerHostedEngine<T> extends FilterEngineAsync<T> {
+	/** Optional on `FilterEngineAsync`; the worker always serves it. */
+	applySourceChanges(changes: SourceChanges<T>): Promise<void>;
+
 	/** Optional on `FilterEngineAsync`; the worker always serves it. */
 	getSourceDataRange(offset: number, count: number): Promise<SourceDataRange<T>>;
 

@@ -170,6 +170,10 @@ describe('toWireActionLogEntry', () => {
 		expect(wireOf({ type: 'RULES_CLEARED' }).summary).toBe('cleared all rules');
 		expect(wireOf({ payload: { items: [1, 2, 3] }, type: 'SOURCE_DATA_SET' }).summary)
 			.toBe('setSourceData (3 items)');
+		expect(wireOf({ payload: { changes: { remove: [1], upsert: [{}, {}] } }, type: 'SOURCE_CHANGES_APPLIED' }).summary)
+			.toBe('applySourceChanges (2 upserted, 1 removed)');
+		expect(wireOf({ payload: { changes: {} }, type: 'SOURCE_CHANGES_APPLIED' }).summary)
+			.toBe('applySourceChanges (0 upserted, 0 removed)');
 		expect(wireOf({ type: 'WORKING_SET_RESET' }).summary).toBe('reset working set to source data');
 		expect(wireOf({ payload: { items: [1, 2] }, type: 'WORKING_SET_SET' }).summary)
 			.toBe('setWorkingSet (2 items)');

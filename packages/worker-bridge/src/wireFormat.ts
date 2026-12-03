@@ -159,6 +159,14 @@ function deriveWireEntryCore(action: ActionLogEntry['action']): WireEntryCore {
 			};
 		case 'RULES_CLEARED':
 			return { summary: 'cleared all rules', type: action.type };
+		case 'SOURCE_CHANGES_APPLIED': {
+			const { remove = [], upsert = [] } = action.payload.changes;
+
+			return {
+				summary: `applySourceChanges (${upsert.length} upserted, ${remove.length} removed)`,
+				type: action.type,
+			};
+		}
 		case 'SOURCE_DATA_SET':
 			return {
 				summary: `setSourceData (${action.payload.items.length} items)`,

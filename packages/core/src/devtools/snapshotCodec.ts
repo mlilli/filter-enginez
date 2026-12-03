@@ -44,7 +44,7 @@ export interface SerializedEngineSnapshot {
 
 /**
  * The plain-JSON form of a filter-state {@link Action}. Actions that replace the data itself
- * (`SOURCE_DATA_SET`, `WORKING_SET_SET`) have no encoded form: the items belong to the
+ * (`SOURCE_CHANGES_APPLIED`, `SOURCE_DATA_SET`, `WORKING_SET_SET`) have no encoded form: the items belong to the
  * application, not to the filter state.
  */
 export type SerializedAction =
@@ -125,6 +125,7 @@ export function serializeAction(action: Action): SerializedAction | null {
 		case 'RULE_ADDED':
 		case 'RULE_CHANGED':
 			return { payload: { rule: action.payload.rule.serialize(), ruleId: action.payload.ruleId }, type: action.type };
+		case 'SOURCE_CHANGES_APPLIED':
 		case 'SOURCE_DATA_SET':
 		case 'WORKING_SET_SET':
 			return null;

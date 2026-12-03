@@ -22,11 +22,16 @@ import type { FilterGroup } from '../composition/FilterGroup.js';
 import type { CompositeRule } from '../rules/CompositeRule.js';
 import type { FilterRule } from '../rules/FilterRule.js';
 import type { RuleId } from '../types.js';
+import type { SourceChanges } from './SourceSlots.js';
 
 /**
  * The full action union — discriminated by `type`.
  */
 export type Action =
+	| {
+		readonly payload: { readonly changes: SourceChanges<unknown> };
+		readonly type: 'SOURCE_CHANGES_APPLIED';
+	}
 	| {
 		readonly payload: { readonly expression: CompositeRule | null };
 		readonly type: 'EXPRESSION_SET';

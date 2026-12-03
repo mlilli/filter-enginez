@@ -157,6 +157,7 @@ describe('buildCoreShim', () => {
 			shim.reset();
 			shim.resetWorkingSet();
 			shim.setSourceData(SOURCE);
+			shim.applySourceChanges({ remove: ['x'] });
 			shim.setWorkingSet(SOURCE);
 
 			expect(callTo(h.fake, 'addGroup')).toEqual([group]);
@@ -167,6 +168,7 @@ describe('buildCoreShim', () => {
 			expect(callTo(h.fake, 'reset')).toEqual([]);
 			expect(callTo(h.fake, 'resetWorkingSet')).toEqual([]);
 			expect(callTo(h.fake, 'setSourceData')).toEqual([SOURCE]);
+			expect(callTo(h.fake, 'applySourceChanges')).toEqual([{ remove: ['x'] }]);
 			expect(callTo(h.fake, 'setWorkingSet')).toEqual([SOURCE]);
 		});
 
@@ -273,6 +275,17 @@ describe('buildCoreShim', () => {
 			expect(() => (shim as unknown as Record<string, unknown>)[name]).toThrow(
 				/not available on/,
 			);
+		});
+
+		it('applySourceChanges refuses, pointing at setSourceData, when the async engine has no in-place change', () => {
+			const h = makeHarness();
+			const shim = buildCoreShim(h.deps);
+
+			delete (h.fake.engine as { applySourceChanges?: unknown }).applySourceChanges;
+
+			expect(() => shim.applySourceChanges({ remove: ['x'] }))
+				.toThrow(expect.objectContaining({ code: 'MODE_WORKER_UNSUPPORTED' }));
+			expect(() => shim.applySourceChanges({})).toThrow(/engine\.asyncEngine\.setSourceData/u);
 		});
 
 		it('still refuses attachSimilarity, via the store guard rather than a bespoke one', () => {

@@ -173,6 +173,7 @@ export class SimulationCache<T> {
 			case 'RULE_CHANGED':
 			case 'RULE_REMOVED':
 			case 'RULES_CLEARED':
+			case 'SOURCE_CHANGES_APPLIED':
 			case 'SOURCE_DATA_SET':
 			case 'WORKING_SET_RESET':
 			case 'WORKING_SET_SET':

@@ -22,6 +22,7 @@ import type { RuleId } from '../types.js';
 import { FuzzySearchRule } from '../rules/FuzzySearchRule.js';
 import { TextSearchRule } from '../rules/TextSearchRule.js';
 import { ValueRule } from '../rules/ValueRule.js';
+import { Dispatcher } from '../store/Dispatcher.js';
 import { InternalStore } from '../store/InternalStore.js';
 import { TEXT_INDEX_AUTO_THRESHOLD, type TextIndexMode } from './accelerationModes.js';
 import { BitmapIndex } from './BitmapIndex.js';
@@ -197,8 +198,7 @@ describe('BitmapIndex — computeResults + clear with a text rule', () => {
 		expect(sorted(index.getBitmap('r').toArray())).toEqual([0, 1]);
 
 		index.clear();
-		store.sourceData.value = [{ text: 'oak solo' }];
-		store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+		new Dispatcher(store).apply({ payload: { items: [{ text: 'oak solo' }] }, type: 'SOURCE_DATA_SET' });
 
 		expect(sorted(index.getBitmap('r').toArray())).toEqual([0]);
 	});

@@ -17,6 +17,7 @@ import type {
 	FilterGroup,
 	FilterRule,
 	RuleId,
+	SourceChanges,
 } from '@filter-enginez/core';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,7 @@ function makeFakeEngine() {
 	return {
 		addGroup: vi.fn<(group: FilterGroup) => void>(),
 		addRule: vi.fn<(id: RuleId, rule: FilterRule) => void>(),
+		applySourceChanges: vi.fn<(changes: SourceChanges<unknown>) => void>(),
 		clearRules: vi.fn<() => void>(),
 		removeGroup: vi.fn<(groupId: string) => void>(),
 		removeRule: vi.fn<(id: RuleId) => void>(),
@@ -134,6 +136,14 @@ describe('createFilterEngineMiddleware', () => {
 
 		invoke(forwardToEngine('setSourceData', { items }));
 		expect(engine.setSourceData).toHaveBeenCalledExactlyOnceWith(items);
+	});
+
+	it('routes applySourceChanges with its changes', () => {
+		const { engine, invoke } = setup();
+		const changes = { remove: [1], upsert: [{ id: 2 }] };
+
+		invoke(forwardToEngine('applySourceChanges', { changes }));
+		expect(engine.applySourceChanges).toHaveBeenCalledExactlyOnceWith(changes);
 	});
 
 	it('routes setWorkingSet with its items', () => {

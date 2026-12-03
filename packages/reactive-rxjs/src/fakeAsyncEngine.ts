@@ -33,6 +33,7 @@ import type {
 	RuleId,
 	SimulationModification,
 	SimulationResult,
+	SourceChanges,
 	Unsubscribe,
 } from '@filter-enginez/core';
 import type {
@@ -146,6 +147,11 @@ export function makeFakeAsyncEngine<T>(
 			record('applyFiltersAndQuery', query);
 
 			return Promise.resolve({} as unknown as FilterBundle);
+		},
+		applySourceChanges: async (changes: SourceChanges<T>) => {
+			record('applySourceChanges', changes);
+
+			return Promise.resolve();
 		},
 		clearRules: async () => {
 			record('clearRules');

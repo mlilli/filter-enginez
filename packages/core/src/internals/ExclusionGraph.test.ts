@@ -21,6 +21,7 @@ import type { FilterRule } from '../rules/FilterRule.js';
 import type { RuleId } from '../types.js';
 
 import { ValueRule } from '../rules/ValueRule.js';
+import { Dispatcher } from '../store/Dispatcher.js';
 import { InternalStore } from '../store/InternalStore.js';
 import { BitmapIndex } from './BitmapIndex.js';
 import { ExclusionGraph } from './ExclusionGraph.js';
@@ -386,16 +387,14 @@ describe('ExclusionGraph readiness + invalidation', () => {
 		expect(graph.areExclusive('red', 'white')).toBe(true);
 
 		// New corpus where red and white co-occur in the same item -> no longer disjoint.
-		store.sourceData.value = [{ color: 'red', region: 'Napa' }];
-		store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+		new Dispatcher(store).apply({ payload: { items: [{ color: 'red', region: 'Napa' }] }, type: 'SOURCE_DATA_SET' });
 
 		// The version bump forces a rebuild on the next query: white now matches nothing, so it
 		// is still disjoint from red — but exercise the rebuild path and confirm a fresh count.
-		store.sourceData.value = [
+		new Dispatcher(store).apply({ payload: { items: [
 			{ color: 'red', region: 'Napa' },
 			{ color: 'white', region: 'Napa' },
-		];
-		store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+		] }, type: 'SOURCE_DATA_SET' });
 		graph.precompute();
 
 		// red {0} and white {1} remain disjoint -> exactly one exclusive pair after rebuild.

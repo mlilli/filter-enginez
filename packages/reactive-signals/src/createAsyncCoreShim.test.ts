@@ -189,11 +189,13 @@ describe('createAsyncCoreShim', () => {
 			const config = { rules: [], version: 1 };
 
 			core.setSourceData(items);
+			core.applySourceChanges({ upsert: items });
 			core.setWorkingSet(items);
 			core.loadConfig(config);
 			void core.destroy();
 
 			expect(lastCall(fake, 'setSourceData')).toEqual([items]);
+			expect(lastCall(fake, 'applySourceChanges')).toEqual([{ upsert: items }]);
 			expect(lastCall(fake, 'setWorkingSet')).toEqual([items]);
 			expect(lastCall(fake, 'loadConfig')).toEqual([config]);
 			expect(fake.calls.some((c) => c.method === 'destroy')).toBe(true);
@@ -201,6 +203,16 @@ describe('createAsyncCoreShim', () => {
 	});
 
 	describe('unsupported sync surfaces throw', () => {
+		it('applySourceChanges refuses, pointing at setSourceData, when the async engine has no in-place change', () => {
+			const { core, fake } = makeHarness();
+
+			delete (fake.engine as { applySourceChanges?: unknown }).applySourceChanges;
+
+			expect(() => core.applySourceChanges({ remove: ['x'] }))
+				.toThrow(expect.objectContaining({ code: 'MODE_WORKER_UNSUPPORTED' }));
+			expect(() => core.applySourceChanges({})).toThrow(/engine\.asyncEngine\.setSourceData/u);
+		});
+
 		it('exportConfig throws the worker-backed error', () => {
 			const { core } = makeHarness();
 

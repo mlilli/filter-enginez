@@ -231,6 +231,42 @@ Two things that will mislead you if you time the wrong one:
 
 ---
 
+## Changing the data in place
+
+`setSourceData` replaces the whole corpus, so every index built over it — each active rule's bitmap, the text postings,
+the R-tree — is rebuilt from every item on the next query. When a few records change at a time (a sync, an edit, a
+delete), give the engine an `itemKey` and change them in place:
+
+```ts
+import { createFilterEngine, initializeBitmapAcceleration, inSet } from '@filter-enginez/core';
+
+interface Order {
+  readonly id: string;
+  readonly status: string;
+}
+
+declare const orders: readonly Order[];
+
+await initializeBitmapAcceleration();
+
+const engine = createFilterEngine<Order>({ itemKey: (order) => order.id, sourceData: orders });
+
+engine.addRule('status', inSet('status', ['open']));
+engine.applySourceChanges({ remove: ['o-17'], upsert: [{ id: 'o-42', status: 'open' }] });
+```
+
+An upserted item whose key is already there replaces that item where it stands; a new one goes on the end; a removed
+key's item is dropped. Every answer afterwards is exactly what `setSourceData` with the resulting array would give,
+order included. The bitmaps and text postings already built recheck only the items that changed, so the next query costs
+what changed rather than what is stored. The R-tree, the exclusion graph and the simulation cache rebuild as they do
+after `setSourceData`. A key no item has is ignored on removal; two items with one key, a key both upserted and removed,
+or a missing `itemKey` throw a `FilterEngineConfigError` before anything changes.
+
+Keep rules registered while their filter is unchanged: re-adding the same rule, or `clearRules()` before every query,
+drops the bitmaps the change would have kept.
+
+---
+
 ## When the bitmap path steps aside
 
 **The bitmap path serves conjunctions over the full source data.** It is a bitwise AND across the active rules' bitmaps,
@@ -258,4 +294,6 @@ regardless of their own toggles — it is the off switch for the whole stack exc
 - [ ] `textIndex: 'on'` plus `bitmap: 'on'` if you have repeated text queries under 500 items
 - [ ] `exclusionGraph: 'eager'` or `precomputeExclusions()` if you use the graph's direct queries
 - [ ] Time `computeResults()`, not `getResultIndices()`, and discard the first call
+- [ ] Records that change a few at a time: `itemKey` plus `applySourceChanges`, and rules left registered while
+      unchanged
 - [ ] Expect the predicate path in expression mode, with `'or'` groups, and over a narrowed working set

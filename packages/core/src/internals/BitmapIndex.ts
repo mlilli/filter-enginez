@@ -48,6 +48,7 @@ import {
 	TEXT_INDEX_AUTO_THRESHOLD,
 	type TextIndexMode,
 } from './accelerationModes.js';
+import { catchUpBitmaps } from './catchUpBitmaps.js';
 import { createRoaringBitmap, isBitmapAccelerationReady } from './roaringInit.js';
 import { SpatialIndex } from './SpatialIndex.js';
 import { TextIndexCache } from './TextIndexCache.js';
@@ -64,10 +65,11 @@ export class BitmapIndex<T> {
 	private readonly _bitmaps = new Map<RuleId, RoaringBitmap32>();
 
 	/**
-	 * The source-data version the cached bitmaps were built against. If the store's current
-	 * version differs, all bitmaps are stale and must be cleared.
+	 * The slots' sequence the cached bitmaps stand at (`SourceSlots`): an in-place change since is caught
+	 * up slot by slot; a new layout, or a change the log no longer holds, clears them all. `null` before
+	 * the first read.
 	 */
-	private _cachedVersion = -1;
+	private _sequence: number | null = null;
 
 	/**
 	 * Per-coordinate-source R-tree cache, keyed by the geo rule's `field` extractor (NOT the
@@ -192,7 +194,8 @@ export class BitmapIndex<T> {
 			return all;
 		}
 
-		// Start with a clone of the smallest bitmap (smallest-first → fastest AND chain).
+		// Start with a clone of the smallest bitmap (smallest-first → fastest AND chain). Bitmaps hold slots;
+		// the answer is positions, in the same order (`SourceSlots`).
 		const ruleIds = [...rules.keys()];
 		const bitmapsForRules = ruleIds.map((id) => this.getBitmap(id));
 
@@ -219,7 +222,7 @@ export class BitmapIndex<T> {
 			} // Short-circuit on empty intersection.
 		}
 
-		return Uint32Array.from(accumulator.toArray());
+		return this._store.slots.positionsOf(accumulator.toArray());
 	}
 	// #endregion docs:bitmap-compute-results
 
@@ -355,12 +358,12 @@ export class BitmapIndex<T> {
 			}
 		}
 
-		// Convert indices to items.
-		const indices = accumulator.toArray();
+		// Convert slots to items (slot order is source order).
+		const slotItems = this._store.slots.items;
 		const result: T[] = [];
 
-		for (const idx of indices) {
-			const item = items[idx];
+		for (const slot of accumulator.toArray()) {
+			const item = slotItems[slot];
 
 			/* v8 ignore next 3 -- defensive: items is dense; a bitmap index always resolves to an item */
 			if (item === undefined) {
@@ -382,7 +385,7 @@ export class BitmapIndex<T> {
 		this._bitmaps.clear();
 		this._spatialIndexes.clear();
 		this._textIndexes.clear();
-		this._cachedVersion = -1;
+		this._sequence = null;
 	}
 
 	/** Diagnostic: how many per-rule bitmaps are currently cached. */
@@ -409,16 +412,28 @@ export class BitmapIndex<T> {
 
 	// #region docs:bitmap-lazy-build
 	/**
-	 * Drop all cached bitmaps if the store's source-data version has advanced since the cache
-	 * was built. Cheap O(1) check, called at the top of every public method that reads bitmaps.
+	 * Bring the cached bitmaps up to date with the source data: recheck the slots an in-place change touched
+	 * (`catchUpBitmaps`), or drop them all when the slots were laid out afresh or the change log no longer
+	 * reaches back to them. O(1) while nothing changed; called at the top of every public method that reads
+	 * bitmaps.
 	 */
 	private _invalidateIfVersionChanged(): void {
-		const currentVersion = this._store.sourceDataVersion.value;
+		// Read the version so a computed that consults the bitmaps reruns on every source-data change.
+		void this._store.sourceDataVersion.value;
+		const { slots } = this._store;
+		const now = slots.sequence;
 
-		if (this._cachedVersion !== currentVersion) {
-			this._bitmaps.clear();
-			this._cachedVersion = currentVersion;
+		if (this._sequence === now) {
+			return;
 		}
+		const changes = this._sequence === null ? null : slots.changesSince(this._sequence);
+
+		if (changes === null) {
+			this._bitmaps.clear();
+		} else {
+			catchUpBitmaps(this._bitmaps, this._store.rules.value, changes);
+		}
+		this._sequence = now;
 	}
 
 	/**
@@ -447,10 +462,11 @@ export class BitmapIndex<T> {
 			}
 			// Plan said bypass — fall through to the per-item predicate scan below.
 		}
-		const items = this._store.sourceData.value;
+		// Indexed by slot; prepared over the source data, which holds the same items (`SourceSlots`).
+		const items = this._store.slots.items;
 		const bitmap = createRoaringBitmap();
 
-		prepareRuleForCollection(rule, items);
+		prepareRuleForCollection(rule, this._store.sourceData.value);
 		if (rule instanceof CompositeRule) {
 			// Composite — defer to predicate evaluation per item. Rare in flat-map mode; the
 			// normal arrival path for composites is `engine.setExpression(...)` which short-
@@ -533,8 +549,8 @@ export class BitmapIndex<T> {
 		if (plan.strategy === 'authoritative') {
 			return index.queryAllWords(plan.queryWords);
 		}
-		// Candidate: trigram pre-filter → one exact Fuse search over the survivors.
-		const items = this._store.sourceData.value;
+		// Candidate: trigram pre-filter → one exact Fuse search over the survivors (slots, like the postings).
+		const items = this._store.slots.items;
 		const candidates = index.queryFuzzyCandidates(plan.patternTrigrams, plan.minSharedTrigrams);
 		const bitmap = createRoaringBitmap();
 

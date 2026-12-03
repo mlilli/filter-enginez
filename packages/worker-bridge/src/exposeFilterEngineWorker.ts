@@ -104,7 +104,7 @@ export function exposeFilterEngineWorker<ItemTypes extends Readonly<Record<strin
 	let engine: FilterEngine<unknown> | undefined;
 
 	// `getSourceDataRange`'s revision: bumped whenever the engine's source data is a different array
-	// from the one the previous range call read. Core keeps one array per `setSourceData` and never
+	// from the one the previous range call read. Core keeps one array per source-data change and never
 	// mutates it, so array identity is exactly "the same source data".
 	let rangeSource: undefined | readonly unknown[];
 	let rangeRevision = 0;
@@ -197,6 +197,10 @@ export function exposeFilterEngineWorker<ItemTypes extends Readonly<Record<strin
 
 			return transfer(wireSafe, transferables);
 		},
+		applySourceChanges(changes) {
+			ensure(engine).applySourceChanges(changes);
+		},
+
 		clearRules() {
 			ensure(engine).clearRules();
 		},

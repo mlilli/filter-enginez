@@ -45,6 +45,7 @@ import {
 	type FilterGroup,
 	type FilterRule,
 	type RuleId,
+	type SourceChanges,
 	type Unsubscribe,
 } from '@filter-enginez/core';
 import {
@@ -218,6 +219,12 @@ export function createAsyncCoreShim<T>(ctx: AsyncCoreShimContext<T>): FilterEngi
 		},
 		applyFiltersAndQuery: () =>
 			unsupported('applyFiltersAndQuery()', 'engine.asyncEngine.applyFiltersAndQuery(query)'),
+		applySourceChanges: (changes: SourceChanges<T>) => {
+			// Forwarded as data, like `setSourceData`; an async engine without the method (one over another
+			// transport) refuses it rather than dropping the change.
+			void (asyncEngine.applySourceChanges?.(changes)
+				?? unsupported('applySourceChanges()', 'engine.asyncEngine.setSourceData(items)'));
+		},
 		get bitmapIndex() {
 			return unsupported('bitmapIndex');
 		},

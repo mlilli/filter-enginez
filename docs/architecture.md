@@ -201,7 +201,7 @@ is never done outside the store, the dispatcher and the devtools restore path:
  * runs when the dispatcher's batch ends — can never read a bitmap built for the old state.
  * With `devtools.enabled: false` no snapshots are captured at all.
  */
-private _dispatchAndEmit(action: Action, event: ChangeEvent): void {
+private _dispatchAndEmit(action: Action, event: ChangeEvent | (() => ChangeEvent)): void {
   const previousSnapshot = this.devtools.enabled ? captureSnapshot(this.store) : null;
   const rulesBefore = activeRules(this.store);
   const shouldWarmExclusions = invalidateForAction(this.bitmapIndex, this.exclusionGraph, action);
@@ -215,7 +215,7 @@ private _dispatchAndEmit(action: Action, event: ChangeEvent): void {
   if (previousSnapshot !== null) {
     this.devtools.recordAction(action, previousSnapshot, captureSnapshot(this.store));
   }
-  this._emit(event);
+  this._emit(typeof event === 'function' ? event() : event);
 }
 ```
 
@@ -621,6 +621,7 @@ export {
 // ─── Main engine class + factory ───────────────────────────────────────────
 export { type AccelerationOptions, FilterEngine, type FilterEngineOptions } from './FilterEngine.js';
 export { createFilterEngine } from './createFilterEngine.js';
+export type { ItemKey, SourceChanges } from './store/SourceSlots.js';
 
 // ─── Single-round-trip query bundle ─────────────────────────────────────────
 export type {
@@ -749,6 +750,15 @@ export class InternalStore<T> {
 
   /** `results.length`. */
   readonly resultCount: ReadonlySignal<number>;
+
+  /**
+   * The slot each source item holds in the indexes, and the log of slots changed since — written with
+   * `sourceData`, by the dispatcher, in the same batch. See `SourceSlots`.
+   */
+  readonly slots: SourceSlots<T>;
+
+  /** How an item is identified across `applySourceChanges` calls, when the engine was given one. */
+  readonly itemKey: ((item: T) => ItemKey) | undefined;
 
   /** The installed accelerator, or `null` for predicate-only evaluation. */
   private _resultsAccelerator: ResultsAccelerator | null = null;
@@ -993,7 +1003,7 @@ at once, rather than calling into a released proxy or a terminated worker that n
 ```text
 Writable signals — written only by the Dispatcher (and by a devtools restore)
 ├─ sourceData          Signal<readonly T[]>
-├─ sourceDataVersion   Signal<number>                        bumped with every setSourceData
+├─ sourceDataVersion   Signal<number>                        bumped with every setSourceData / applySourceChanges
 ├─ workingSet          Signal<readonly T[]>                  sourceData until setWorkingSet
 ├─ workingSetVersion   Signal<number>                        bumped with every working-set change
 ├─ rules               Signal<ReadonlyMap<RuleId, FilterRule>>
@@ -1275,7 +1285,8 @@ once bitmaps are engaged, and the last two only after `attachSimilarity` / `atta
 
 | State              | Scales with                           | Notes                                                                                                                        |
 | ------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `sourceData`       | a reference                           | The engine never copies the consumer's array                                                                                 |
+| `sourceData`       | a reference                           | `setSourceData` keeps the consumer's array; each `applySourceChanges` makes one new array                                    |
+| Source slots       | items                                 | After the first in-place change: the slots, a key map, positions while a slot is empty, a log of at most one entry per slot  |
 | `rules` Map        | rules                                 | Copied (O(rules)) on each rule mutation                                                                                      |
 | Action log         | `actionLogSize` (default 100) × rules | Two shallow snapshots per entry; a `setSourceData` entry references the array it set. Nothing with `devtools.enabled: false` |
 | Simulation cache   | ≤ 100 results                         | Each holds a count and a 5-item sample; cleared on every state change                                                        |
@@ -1289,6 +1300,41 @@ In worker-bridge mode the whole engine, with every structure above, lives in the
 reactive adapter's mirror (active rules, expression, result indices or results).
 
 ---
+
+### §3.6. In-place source changes
+
+`engine.applySourceChanges({ upsert, remove })` changes the source data without replacing it: an upserted item whose key
+an item already has (by the `itemKey` option) replaces it where it stands, any other goes on the end, and a removed
+key's item is dropped. Every answer afterwards — the source data and its order, the results and their positions, counts,
+facet bundles, simulations — is exactly what `setSourceData` with the resulting array gives, and the working set is
+reset the same way. What differs is the cost: the indexes already built catch up with the items that changed instead of
+being rebuilt from every item.
+
+**Slots.** The indexes (per-rule bitmaps, text postings, R-trees) are keyed by _slot_, not by position
+(`store/SourceSlots.ts`). `setSourceData` gives item `i` slot `i`. An in-place change writes an updated item into its
+own slot, gives a new item the next slot, and empties a removed item's slot without moving any other. Slot order is
+therefore always position order, so a set of passing slots becomes ascending positions with one array read per slot
+(none while no slot is empty). When more than half of at least 64 slots stand empty, the next change lays the slots out
+afresh.
+
+**The change log.** Each change is logged as the slots it touched, with the item each held before and after; the log
+keeps at most one entry per slot, under a `sequence` that every change and every fresh layout moves on. An index records
+the sequence it was built or caught up at, and on its next use:
+
+- a per-rule bitmap rechecks each changed slot against its rule's own `action`, the predicate every accelerated route is
+  held identical to (`internals/catchUpBitmaps.ts`), and sets or clears its bit;
+- a text posting map takes each changed slot out of the old item's tokens and into the new item's;
+- anything else (the R-tree, the exclusion graph, the simulation cache, similarity signatures) rebuilds, as after
+  `setSourceData`.
+
+When the log no longer reaches back to an index, or the slots were laid out afresh (which clears the log), the index
+rebuilds. A catch-up and a rebuild give the same bits; only the cost differs.
+
+**Refusals.** A change that cannot apply throws `FilterEngineConfigError` before anything is touched:
+`SOURCE_ITEM_KEY_MISSING` without `itemKey`, `SOURCE_ITEM_UNDEFINED` for an `undefined` item, `SOURCE_KEY_DUPLICATE`
+when two items share a key, `SOURCE_CHANGES_CONFLICT` when one key is both upserted and removed. A removed key no item
+has is ignored. The change is recorded in the action log as `SOURCE_CHANGES_APPLIED`; like `SOURCE_DATA_SET` it has no
+persisted form, because the items belong to the application.
 
 ## §4. The Filter Rule Catalog
 
@@ -3193,7 +3239,8 @@ computeResults(): Uint32Array {
     return all;
   }
 
-  // Start with a clone of the smallest bitmap (smallest-first → fastest AND chain).
+  // Start with a clone of the smallest bitmap (smallest-first → fastest AND chain). Bitmaps hold slots;
+  // the answer is positions, in the same order (`SourceSlots`).
   const ruleIds = [...rules.keys()];
   const bitmapsForRules = ruleIds.map((id) => this.getBitmap(id));
 
@@ -3220,7 +3267,7 @@ computeResults(): Uint32Array {
     } // Short-circuit on empty intersection.
   }
 
-  return Uint32Array.from(accumulator.toArray());
+  return this._store.slots.positionsOf(accumulator.toArray());
 }
 ```
 
@@ -3228,16 +3275,28 @@ computeResults(): Uint32Array {
 <!-- prettier-ignore -->
 ```ts
 /**
- * Drop all cached bitmaps if the store's source-data version has advanced since the cache
- * was built. Cheap O(1) check, called at the top of every public method that reads bitmaps.
+ * Bring the cached bitmaps up to date with the source data: recheck the slots an in-place change touched
+ * (`catchUpBitmaps`), or drop them all when the slots were laid out afresh or the change log no longer
+ * reaches back to them. O(1) while nothing changed; called at the top of every public method that reads
+ * bitmaps.
  */
 private _invalidateIfVersionChanged(): void {
-  const currentVersion = this._store.sourceDataVersion.value;
+  // Read the version so a computed that consults the bitmaps reruns on every source-data change.
+  void this._store.sourceDataVersion.value;
+  const { slots } = this._store;
+  const now = slots.sequence;
 
-  if (this._cachedVersion !== currentVersion) {
-    this._bitmaps.clear();
-    this._cachedVersion = currentVersion;
+  if (this._sequence === now) {
+    return;
   }
+  const changes = this._sequence === null ? null : slots.changesSince(this._sequence);
+
+  if (changes === null) {
+    this._bitmaps.clear();
+  } else {
+    catchUpBitmaps(this._bitmaps, this._store.rules.value, changes);
+  }
+  this._sequence = now;
 }
 
 /**
@@ -3266,10 +3325,11 @@ private _buildBitmapForRule(rule: FilterRule): RoaringBitmap32 {
     }
     // Plan said bypass — fall through to the per-item predicate scan below.
   }
-  const items = this._store.sourceData.value;
+  // Indexed by slot; prepared over the source data, which holds the same items (`SourceSlots`).
+  const items = this._store.slots.items;
   const bitmap = createRoaringBitmap();
 
-  prepareRuleForCollection(rule, items);
+  prepareRuleForCollection(rule, this._store.sourceData.value);
   if (rule instanceof CompositeRule) {
     // Composite — defer to predicate evaluation per item. Rare in flat-map mode; the
     // normal arrival path for composites is `engine.setExpression(...)` which short-
@@ -3355,10 +3415,11 @@ includes an item sitting exactly on the center at radius 0 (distance `0 <= 0`) �
 at `radiusKm <= 0`, and under `spatialIndex: 'off'`, the build falls back to the scan. The `SpatialIndex` instances live
 in a **field-keyed** cache inside `BitmapIndex` (`Map<FieldExtractor, SpatialIndex>`): the tree is a pure function of
 `(source data, coordinate source)`, so every geo rule reading the same `field` shares one tree and center/radius changes
-never rebuild it — only a source-data version bump does. Coordinate extraction + the `GeoCoords` / haversine primitives
-are shared through `GeoProximityRule.extractCoords` + `lib/geo`. Every bitmap consumer benefits: results,
-`computeResults()`, `simulate()`, and the exclusion graph (whose hypothetical candidates are built through
-`BitmapIndex.buildEphemeralBitmap`). The entry type and the two-phase query, from the source:
+never rebuild it — only a change to the source data does (`setSourceData` or `applySourceChanges`, §3.6). Coordinate
+extraction + the `GeoCoords` / haversine primitives are shared through `GeoProximityRule.extractCoords` + `lib/geo`.
+Every bitmap consumer benefits: results, `computeResults()`, `simulate()`, and the exclusion graph (whose hypothetical
+candidates are built through `BitmapIndex.buildEphemeralBitmap`). The entry type and the two-phase query, from the
+source:
 
 <!-- excerpt: packages/core/src/internals/SpatialIndex.ts#spatial-index-entry -->
 <!-- prettier-ignore -->
@@ -3560,6 +3621,7 @@ invalidate(action: Action): void {
     case 'RULE_CHANGED':
     case 'RULE_REMOVED':
     case 'RULES_CLEARED':
+    case 'SOURCE_CHANGES_APPLIED':
     case 'SOURCE_DATA_SET':
     case 'WORKING_SET_RESET':
     case 'WORKING_SET_SET':
@@ -4207,12 +4269,12 @@ substring matching with native `String.includes` is already faster than k probes
 
 **The design** — `internals/TextInvertedIndex.ts` + `internals/textPlan.ts`, wired into
 `BitmapIndex._buildBitmapForRule` beside the geo path (the `SpatialIndex` precedent). Per-field
-`word -> RoaringBitmap32` and `trigram -> RoaringBitmap32` postings, built lazily and separately, invalidated on the
-source-data version counter, living inside `BitmapIndex`. Field text is folded before it is tokenized, by the same
-function as the predicate (`lib/textFold.ts`); `internals/TextIndexCache.ts` keeps one index per field and fold, so a
-`TextSearchRule` with `diacritics` or `locale` gets postings of its own fold, built when such a rule first asks, while
-fuzzy rules and plain `allWords` rules share the default, lowercase one. `compileTextPlan(rule)` returns one of three
-DISTINCT shapes so a candidate can never be used unconfirmed:
+`word -> RoaringBitmap32` and `trigram -> RoaringBitmap32` postings of slots, built lazily and separately, caught up
+with an in-place change and rebuilt after `setSourceData` (§3.6), living inside `BitmapIndex`. Field text is folded
+before it is tokenized, by the same function as the predicate (`lib/textFold.ts`); `internals/TextIndexCache.ts` keeps
+one index per field and fold, so a `TextSearchRule` with `diacritics` or `locale` gets postings of its own fold, built
+when such a rule first asks, while fuzzy rules and plain `allWords` rules share the default, lowercase one.
+`compileTextPlan(rule)` returns one of three DISTINCT shapes so a candidate can never be used unconfirmed:
 
 - **`allWords`** (a new whole-word `TextSearchMode`, case-insensitive) is **authoritative** — an exact AND of the query
   words' postings, no confirm. The plan carries the rule's fold, and its query words are folded by it.
@@ -5026,7 +5088,7 @@ Devtools construction, from the `FilterEngine` constructor:
 <!-- prettier-ignore -->
 ```ts
 constructor(options: FilterEngineOptions<T> = {}) {
-  this.store = new InternalStore<T>(options.sourceData ?? []);
+  this.store = new InternalStore<T>(options.sourceData ?? [], options.itemKey);
   this.dispatcher = new Dispatcher<T>(this.store);
   this.devtools = new Devtools<T>(
     this.store,
@@ -5723,6 +5785,10 @@ export function createFilterEngineMiddleware<T>(
         engine.addRule(envelope.payload.ruleId, envelope.payload.rule);
 
         return; // SWALLOW — mirror update comes from engine.subscribe via attachEngineToStore.
+      case 'applySourceChanges':
+        engine.applySourceChanges(envelope.payload.changes);
+
+        return;
       case 'clearRules':
         engine.clearRules();
 
@@ -6218,11 +6284,12 @@ on a 4×-throttled CPU. So the adapters copy it with `createSourceDataPuller`, w
 same measurement), one request after the other, so the page handles input between them.
 
 The worker router answers a range from the engine's current source array and pairs it with a `revision` that it bumps
-whenever that array is a different one. Core keeps one array per `setSourceData` and never mutates it, so array identity
-is exactly "the same source data". The puller uses the revision twice: a copy that sees it move between slices starts
-over (three attempts, then one `getSourceData()` message, a consistent snapshot by construction), and a later pull first
-reads an empty range and returns the array it already holds when the revision has not moved. Rules, expressions, groups,
-`reset()` and time travel never replace the source data, so the adapters' `reset` refresh costs one small round trip.
+whenever that array is a different one. Core keeps one array per source-data change and never mutates it, so array
+identity is exactly "the same source data". The puller uses the revision twice: a copy that sees it move between slices
+starts over (three attempts, then one `getSourceData()` message, a consistent snapshot by construction), and a later
+pull first reads an empty range and returns the array it already holds when the revision has not moved. Rules,
+expressions, groups, `reset()` and time travel never replace the source data, so the adapters' `reset` refresh costs one
+small round trip.
 
 <!-- excerpt: packages/worker-bridge/src/createSourceDataPuller.ts#chunked-pull -->
 <!-- prettier-ignore -->
@@ -7243,8 +7310,8 @@ roaring-wasm either way.
 
 | Entry                                      | Budget  |
 | ------------------------------------------ | ------- |
-| `core` (default entry)                     | 21.5 kB |
-| `core without bitmaps` (with dependencies) | 32.5 kB |
+| `core` (default entry)                     | 23 kB   |
+| `core without bitmaps` (with dependencies) | 34.5 kB |
 | `core/storage/browser`                     | 2 kB    |
 | `core/keyboard/browser`                    | 1 kB    |
 | `reactive-signals`                         | 3 kB    |
@@ -7259,19 +7326,20 @@ roaring-wasm either way.
 | `worker-bridge`                            | 5.5 kB  |
 
 Each budget sits at the measured size rounded up to the next 0.5 kB, so a regression shows as soon as it crosses the
-nearest half kilobyte. `core` measures about 21.1 kB: the error hierarchy (§2.5), the on-demand load of roaring-wasm and
+nearest half kilobyte. `core` measures about 22.7 kB: the error hierarchy (§2.5), the on-demand load of roaring-wasm and
 its missing-peer detection (§6.1), filter groups composed into every evaluation path, bitmap-backed results, the
 devtools snapshot codec with cross-reload persistence, devtools failure reporting, the rules' revival of open bounds and
 checking of options from JSON (§9.3), array-valued membership and its facet counts, `FuzzySearchRule`'s Fuse option
 passthrough with its per-collection index (§4.3), `DateRangeRule`'s day mode with its calendar-day arithmetic and config
 checks (§4.3), `TextSearchRule`'s case and accent folding with a word index per fold (§4.3, §8a.2), and the R-tree's cap
-geometry (§6.2) are all in its default entry. `core without bitmaps` measures about 32.5 kB: about 19.1 kB of core and
-the rest its dependencies (fuse.js, rbush, `@preact/signals-core` and microdiff). The same app with
-`initializeBitmapAcceleration()` added measures about 126 kB when its bundler inlines roaring-wasm, and stays near 32 kB
-when the bundler splits code and fetches roaring-wasm as its own chunk. `reactive-rxjs` measures about 3.0 kB, most of
-it the worker-backed adapter and its `engine.core` shim, which answers every public `FilterEngine` member (§11.2).
-`worker-bridge` measures about 5.0 kB, including the chunked source-data copy (§15.5).
-`tests/tooling/sizeLimitBudgets.test.ts` holds this table to `.size-limit.json`.
+geometry (§6.2), and in-place source changes with the slots and change log the indexes catch up from (§3.6) are all in
+its default entry. `core without bitmaps` measures about 34 kB: about 20.6 kB of core and the rest its dependencies
+(fuse.js, rbush, `@preact/signals-core` and microdiff). The same app with `initializeBitmapAcceleration()` added
+measures about 126 kB when its bundler inlines roaring-wasm, and stays near 32 kB when the bundler splits code and
+fetches roaring-wasm as its own chunk. `reactive-rxjs` measures about 3.0 kB, most of it the worker-backed adapter and
+its `engine.core` shim, which answers every public `FilterEngine` member (§11.2). `worker-bridge` measures about 5.1 kB,
+including the chunked source-data copy (§15.5). `tests/tooling/sizeLimitBudgets.test.ts` holds this table to
+`.size-limit.json`.
 
 `similarity/` and `suggestions/` sit behind their own subpaths (§2.4) so that `core`'s default entry carries neither;
 `angular-rxjs` is the smallest binding because Angular consumes `Observable`s natively, leaving only DI to plumb.

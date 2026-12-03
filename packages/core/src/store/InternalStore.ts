@@ -31,6 +31,7 @@ import { composeFlatExpression } from '../composition/composeFlatExpression.js';
 import { evaluateExpression } from '../composition/ExpressionEvaluator.js';
 import { simplify } from '../composition/simplify.js';
 import { type FilterRule, prepareRuleForCollection } from '../rules/FilterRule.js';
+import { type ItemKey, SourceSlots } from './SourceSlots.js';
 
 /**
  * Engine evaluation mode.
@@ -137,14 +138,26 @@ export class InternalStore<T> {
 	/** `results.length`. */
 	readonly resultCount: ReadonlySignal<number>;
 
+	/**
+	 * The slot each source item holds in the indexes, and the log of slots changed since — written with
+	 * `sourceData`, by the dispatcher, in the same batch. See `SourceSlots`.
+	 */
+	readonly slots: SourceSlots<T>;
+
+	/** How an item is identified across `applySourceChanges` calls, when the engine was given one. */
+	readonly itemKey: ((item: T) => ItemKey) | undefined;
+
 	/** The installed accelerator, or `null` for predicate-only evaluation. */
 	private _resultsAccelerator: ResultsAccelerator | null = null;
 	// #endregion docs:internal-store-shape
 
 	/**
 	 * @param initialSourceData - Optional initial source data. Defaults to empty array.
+	 * @param itemKey - How an item is identified across in-place changes, if they will be made
 	 */
-	constructor(initialSourceData: readonly T[] = []) {
+	constructor(initialSourceData: readonly T[] = [], itemKey?: (item: T) => ItemKey) {
+		this.slots = new SourceSlots(initialSourceData);
+		this.itemKey = itemKey;
 		this.sourceData = signal(initialSourceData);
 		this.sourceDataVersion = signal(0);
 		this.workingSet = signal(initialSourceData);

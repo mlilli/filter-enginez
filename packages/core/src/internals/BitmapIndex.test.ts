@@ -20,6 +20,7 @@ import type { RuleId } from '../types.js';
 
 import { CompositeRule } from '../rules/CompositeRule.js';
 import { ValueRule } from '../rules/ValueRule.js';
+import { Dispatcher } from '../store/Dispatcher.js';
 import { InternalStore } from '../store/InternalStore.js';
 import { AUTO_BITMAP_THRESHOLD } from './accelerationModes.js';
 import { BitmapIndex } from './BitmapIndex.js';
@@ -48,8 +49,7 @@ function setRules(
 
 /** Replace source data and bump the version (mimics a `SOURCE_DATA_SET`). */
 function setData(store: InternalStore<Item>, data: readonly Item[]): void {
-	store.sourceData.value = data;
-	store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+	new Dispatcher(store).apply({ payload: { items: data }, type: 'SOURCE_DATA_SET' });
 }
 
 /** Build a store of `count` items cycling through red/white so rules partition the corpus. */

@@ -346,6 +346,7 @@ export async function wrapInWorker<T>(options: WrapInWorkerOptions): Promise<Fil
 		// are now owned by the main thread (worker can no longer read them, but it doesn't
 		// need to — they're fresh copies it allocated specifically to ship).
 		applyFiltersAndQuery: async (query) => proxy.applyFiltersAndQuery(query),
+		applySourceChanges: async (changes) => proxy.applySourceChanges(changes),
 		clearRules: async () => proxy.clearRules(),
 
 		/**

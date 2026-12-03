@@ -14,6 +14,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { distinctTrigrams } from '../lib/textTokens.js';
+import { Dispatcher } from '../store/Dispatcher.js';
 import { InternalStore } from '../store/InternalStore.js';
 import { initializeBitmapAcceleration } from './roaringInit.js';
 import { TextInvertedIndex } from './TextInvertedIndex.js';
@@ -124,8 +125,7 @@ describe('TextInvertedIndex — build behavior', () => {
 
 		expect(sorted(index.queryAllWords(['oak']).toArray())).toEqual([0, 1]);
 
-		store.sourceData.value = [{ text: 'oak only here' }];
-		store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+		new Dispatcher(store).apply({ payload: { items: [{ text: 'oak only here' }] }, type: 'SOURCE_DATA_SET' });
 
 		expect(sorted(index.queryAllWords(['oak']).toArray())).toEqual([0]);
 		expect(index.queryAllWords(['leather']).toArray()).toEqual([]);

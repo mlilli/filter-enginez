@@ -66,6 +66,13 @@ export interface RoaringBitmap32 {
 	 */
 	orInPlace(other: RoaringBitmap32): this;
 	/**
+	 * Take an integer out of the set; nothing happens when it is not there.
+	 *
+	 * @param value - The integer
+	 * @returns Whether the set held it
+	 */
+	remove(value: number): boolean;
+	/**
 	 * Compress runs of consecutive integers, which shrinks dense sets.
 	 *
 	 * @returns `true` when the representation changed

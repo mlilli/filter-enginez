@@ -7,6 +7,7 @@
 
 import type { FilterEngineConfig } from './config/FilterEngineConfig.js';
 import type { DevtoolsConfig } from './devtools/Devtools.js';
+import type { ItemKey } from './store/SourceSlots.js';
 
 /**
  * Construction-time options for `FilterEngine`.
@@ -30,6 +31,11 @@ export interface FilterEngineOptions<T> {
 	 * offload is engaged from outside via `@filter-enginez/worker-bridge`'s `wrapInWorker`.
 	 */
 	readonly acceleration?: AccelerationOptions;
+	/**
+	 * What identifies an item across `engine.applySourceChanges` calls — a key no other item shares, such as
+	 * `(item) => item.id`. Needed only to change the source data in place; `setSourceData` never reads it.
+	 */
+	readonly itemKey?: (item: T) => ItemKey;
 }
 
 /**

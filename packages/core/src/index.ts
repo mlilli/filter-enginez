@@ -232,6 +232,7 @@ export {
 // ─── Main engine class + factory ───────────────────────────────────────────
 export { type AccelerationOptions, FilterEngine, type FilterEngineOptions } from './FilterEngine.js';
 export { createFilterEngine } from './createFilterEngine.js';
+export type { ItemKey, SourceChanges } from './store/SourceSlots.js';
 
 // ─── Single-round-trip query bundle ─────────────────────────────────────────
 export type {

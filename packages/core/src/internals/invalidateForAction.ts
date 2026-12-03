@@ -13,8 +13,10 @@ import type { ExclusionGraph } from './ExclusionGraph.js';
  * Targeted bitmap + exclusion-graph invalidation per action type. Per-rule actions invalidate
  * just the affected rule's bitmap (and the whole exclusion graph, since changing one rule's
  * bitmap potentially changes which pairs are mutually exclusive); source-data / wholesale
- * actions clear everything. Working-set, expression and group actions touch neither: per-rule
- * bitmaps and the pairwise graph depend on rules and source data only.
+ * actions clear everything. An in-place source change keeps the bitmaps — they catch up with the
+ * slots that changed (`SourceSlots`) — and drops only the exclusion graph. Working-set,
+ * expression and group actions touch neither: per-rule bitmaps and the pairwise graph depend on
+ * rules and source data only.
  *
  * @returns Whether the exclusion graph was invalidated (so an `'eager'` graph re-warms)
  */
@@ -41,6 +43,10 @@ export function invalidateForAction<T>(
 		case 'RULE_CHANGED':
 		case 'RULE_REMOVED':
 			bitmapIndex.invalidateRule(action.payload.ruleId);
+			exclusionGraph.invalidate();
+
+			return true;
+		case 'SOURCE_CHANGES_APPLIED':
 			exclusionGraph.invalidate();
 
 			return true;

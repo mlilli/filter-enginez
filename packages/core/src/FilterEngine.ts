@@ -31,6 +31,7 @@ import type { SimulationCache } from './internals/SimulationCache.js';
 import type { FilterBundle, FilterBundleQuery } from './queryBundle.js';
 import type { FilterRule } from './rules/FilterRule.js';
 import type { Action } from './store/Action.js';
+import type { SourceChanges } from './store/SourceSlots.js';
 import type {
 	ChangeEvent,
 	ChangeListener,
@@ -49,6 +50,7 @@ import { FilterEngineModeError } from './errors/index.js';
 import { filteredFieldValuesExcept } from './filteredFieldValuesExcept.js';
 import { createAccelerationStack } from './internals/createAccelerationStack.js';
 import { invalidateForAction } from './internals/invalidateForAction.js';
+import { notifySubscribers } from './internals/notifySubscribers.js';
 import { rejectCallsAfterDestroy } from './internals/rejectCallsAfterDestroy.js';
 import { activeRules, releaseDepartedRules } from './internals/releaseDepartedRules.js';
 import { type CompositeRule } from './rules/CompositeRule.js';
@@ -103,7 +105,7 @@ export class FilterEngine<T = unknown> {
 
 	// #region docs:devtools-construction
 	constructor(options: FilterEngineOptions<T> = {}) {
-		this.store = new InternalStore<T>(options.sourceData ?? []);
+		this.store = new InternalStore<T>(options.sourceData ?? [], options.itemKey);
 		this.dispatcher = new Dispatcher<T>(this.store);
 		this.devtools = new Devtools<T>(
 			this.store,
@@ -159,6 +161,26 @@ export class FilterEngine<T = unknown> {
 		this._dispatchAndEmit(
 			{ payload: { items }, type: 'SOURCE_DATA_SET' },
 			{ next: items, previous, type: 'sourceData' },
+		);
+	}
+
+	/**
+	 * Change the source data in place: each upserted item whose key an item already has replaces it where it
+	 * stands, any other goes on the end, and each removed key's item is dropped. Every answer afterwards is
+	 * exactly what `setSourceData` with the resulting array would give, order included, and the working set
+	 * is reset the same way; but the bitmaps and text postings already built are brought up to date for the
+	 * items that changed instead of being rebuilt. Needs `itemKey` at construction.
+	 *
+	 * @param changes - What to upsert and what to remove
+	 * @throws `FilterEngineConfigError` (`SOURCE_*`) for a change that cannot apply; then nothing changes
+	 */
+	applySourceChanges(changes: SourceChanges<T>): void {
+		const previous = this.store.sourceData.value;
+
+		this.store.slots.plan(changes, this.store.itemKey);
+		this._dispatchAndEmit(
+			{ payload: { changes }, type: 'SOURCE_CHANGES_APPLIED' },
+			() => ({ next: this.store.sourceData.value, previous, type: 'sourceData' }),
 		);
 	}
 
@@ -499,7 +521,7 @@ export class FilterEngine<T = unknown> {
 	 * runs when the dispatcher's batch ends — can never read a bitmap built for the old state.
 	 * With `devtools.enabled: false` no snapshots are captured at all.
 	 */
-	private _dispatchAndEmit(action: Action, event: ChangeEvent): void {
+	private _dispatchAndEmit(action: Action, event: ChangeEvent | (() => ChangeEvent)): void {
 		const previousSnapshot = this.devtools.enabled ? captureSnapshot(this.store) : null;
 		const rulesBefore = activeRules(this.store);
 		const shouldWarmExclusions = invalidateForAction(this.bitmapIndex, this.exclusionGraph, action);
@@ -513,7 +535,7 @@ export class FilterEngine<T = unknown> {
 		if (previousSnapshot !== null) {
 			this.devtools.recordAction(action, previousSnapshot, captureSnapshot(this.store));
 		}
-		this._emit(event);
+		this._emit(typeof event === 'function' ? event() : event);
 	}
 	// #endregion docs:dispatch-and-emit
 
@@ -540,29 +562,9 @@ export class FilterEngine<T = unknown> {
 		}
 	}
 
-	/**
-	 * Notify every subscriber of an event. Errors in one subscriber don't stop the rest.
-	 *
-	 * @remarks
-	 * `console` is accessed off `globalThis` rather than via a `lib: ['dom']` entry — the
-	 * isomorphic boundary forbids the DOM lib, but `console` is universal across Node / Workers
-	 * / Deno / edge targets even though it isn't in `lib.es2022.d.ts`.
-	 */
+	/** Notify every subscriber of an event (see `notifySubscribers`). */
 	private _emit(event: ChangeEvent): void {
-		const safeConsole = (globalThis as { console?: { error?: (...args: unknown[]) => void } }).console;
-
-		for (const listener of this._subscribers) {
-			try {
-				listener(event);
-			} catch (err) {
-				// Subscriber errors are logged and contained so one failing listener can't stop the
-				// rest from hearing about the change.
-				safeConsole?.error?.(
-					'[FilterEngine] subscriber threw — swallowing to protect other listeners:',
-					err,
-				);
-			}
-		}
+		notifySubscribers(this._subscribers, event);
 	}
 }
 

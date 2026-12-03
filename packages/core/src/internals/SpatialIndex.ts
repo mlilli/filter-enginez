@@ -202,7 +202,8 @@ export class SpatialIndex<T> {
 			return;
 		}
 
-		const items = this._store.sourceData.value;
+		// Indexed by slot, like the bitmaps it feeds (`SourceSlots`).
+		const items = this._store.slots.items;
 		const entries: SpatialIndexEntry[] = [];
 
 		for (let i = 0; i < items.length; i++) {

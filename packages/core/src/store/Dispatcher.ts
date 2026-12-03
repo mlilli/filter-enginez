@@ -19,6 +19,7 @@ import { batch } from '@preact/signals-core';
 
 import type { Action } from './Action.js';
 import type { InternalStore } from './InternalStore.js';
+import type { ItemKey, SourceChanges } from './SourceSlots.js';
 
 // #region docs:dispatcher-apply
 /**
@@ -118,9 +119,25 @@ export class Dispatcher<T> {
 
 				return;
 			}
+			case 'SOURCE_CHANGES_APPLIED': {
+				const { itemKey, slots } = store;
+				// `plan` throws for a change that cannot apply, before anything is written; the engine plans
+				// it once already, before dispatching, so a recorded action always applies.
+				const plan = slots.plan(action.payload.changes as SourceChanges<T>, itemKey);
+				const items = slots.apply(plan, itemKey as (item: T) => ItemKey);
+
+				store.sourceData.value = items;
+				store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+				// The working set mirrors the new source data, exactly as `setSourceData` leaves it.
+				store.workingSet.value = items;
+				store.workingSetVersion.value = store.workingSetVersion.value + 1;
+
+				return;
+			}
 			case 'SOURCE_DATA_SET': {
 				const items = action.payload.items as readonly T[];
 
+				store.slots.reset(items);
 				store.sourceData.value = items;
 				store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
 				// Reset workingSet to mirror the new sourceData by default.

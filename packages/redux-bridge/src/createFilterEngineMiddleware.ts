@@ -35,6 +35,7 @@ import type {
 	FilterGroup,
 	FilterRule,
 	RuleId,
+	SourceChanges,
 } from '@filter-enginez/core';
 
 /**
@@ -51,6 +52,7 @@ export const FORWARD_ACTION_PREFIX_DEFAULT = 'FILTER_ENGINE';
 export type ForwardableMethod =
 	| 'addGroup'
 	| 'addRule'
+	| 'applySourceChanges'
 	| 'clearRules'
 	| 'removeGroup'
 	| 'removeRule'
@@ -68,6 +70,7 @@ export type ForwardableMethod =
 export type FilterEngineForwardEnvelope<T = unknown> =
 	| { readonly method: 'addGroup'; readonly payload: { readonly group: FilterGroup } }
 	| { readonly method: 'addRule'; readonly payload: { readonly rule: FilterRule; readonly ruleId: RuleId; } }
+	| { readonly method: 'applySourceChanges'; readonly payload: { readonly changes: SourceChanges<T> } }
 	| { readonly method: 'clearRules'; readonly payload?: Record<string, never> }
 	| { readonly method: 'removeGroup'; readonly payload: { readonly groupId: string } }
 	| { readonly method: 'removeRule'; readonly payload: { readonly ruleId: RuleId } }
@@ -266,6 +269,10 @@ export function createFilterEngineMiddleware<T>(
 				engine.addRule(envelope.payload.ruleId, envelope.payload.rule);
 
 				return; // SWALLOW — mirror update comes from engine.subscribe via attachEngineToStore.
+			case 'applySourceChanges':
+				engine.applySourceChanges(envelope.payload.changes);
+
+				return;
 			case 'clearRules':
 				engine.clearRules();
 

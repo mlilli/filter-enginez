@@ -5,7 +5,7 @@
  * MessageChannel. The transform-bearing methods live in `wrapInWorker.test.ts`.
  */
 
-import { range } from '@filter-enginez/core';
+import { createFilterEngine, range } from '@filter-enginez/core';
 import { describe, expect, it } from 'vitest';
 
 import type { FilterEngineAsync } from './FilterEngineAsync.js';
@@ -29,6 +29,26 @@ describe('source data + working set delegation', () => {
 		await engine.setSourceData(replacement);
 
 		await expect(engine.getSourceData()).resolves.toEqual(replacement);
+
+		await engine.destroy();
+	});
+
+	it('changes source data in place, only the changed items crossing', async () => {
+		const worker = makeChannelWorker({
+			keyed: (options) => createFilterEngine<Item>({
+				itemKey: (item) => item.price,
+				sourceData: options['sourceData'] as readonly Item[],
+			}),
+		});
+		const engine = await wrapInWorker<Item>({ factoryName: 'keyed', factoryOptions: { sourceData: data }, worker });
+
+		await engine.applySourceChanges?.({ remove: [10], upsert: [{ color: 'white', price: 30 }, { color: 'rose', price: 5 }] });
+
+		await expect(engine.getSourceData()).resolves.toEqual([
+			{ color: 'white', price: 20 },
+			{ color: 'white', price: 30 },
+			{ color: 'rose', price: 5 },
+		]);
 
 		await engine.destroy();
 	});

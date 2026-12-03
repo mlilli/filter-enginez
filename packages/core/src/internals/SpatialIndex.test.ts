@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { haversineKm } from '../lib/geo.js';
+import { Dispatcher } from '../store/Dispatcher.js';
 import { InternalStore } from '../store/InternalStore.js';
 import { type GeoCoords, SpatialIndex } from './SpatialIndex.js';
 
@@ -39,8 +40,7 @@ const NYC: GeoCoords = { lat: 40.7128, lng: -74.006 };
 
 /** Replace the store's source data and bump its version (mimics a `SOURCE_DATA_SET`). */
 function setData(store: InternalStore<Place>, data: readonly Place[]): void {
-	store.sourceData.value = data;
-	store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+	new Dispatcher(store).apply({ payload: { items: data }, type: 'SOURCE_DATA_SET' });
 }
 
 function makeStore(places: readonly Place[]): InternalStore<Place> {

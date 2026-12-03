@@ -21,6 +21,7 @@ import type { RuleId, SimulationModification } from '../types.js';
 import { CompositeRule } from '../rules/CompositeRule.js';
 import { PredicateRule } from '../rules/PredicateRule.js';
 import { ValueRule } from '../rules/ValueRule.js';
+import { Dispatcher } from '../store/Dispatcher.js';
 import { InternalStore } from '../store/InternalStore.js';
 import { BitmapIndex } from './BitmapIndex.js';
 import { ExclusionGraph } from './ExclusionGraph.js';
@@ -297,8 +298,7 @@ describe('SimulationCache — memoization + cache key', () => {
 		cache.simulate(mod);
 		expect(cache.size).toBe(1);
 
-		store.sourceData.value = [{ color: 'red', size: 0 }];
-		store.sourceDataVersion.value = store.sourceDataVersion.value + 1;
+		new Dispatcher(store).apply({ payload: { items: [{ color: 'red', size: 0 }] }, type: 'SOURCE_DATA_SET' });
 		store.workingSet.value = store.sourceData.value;
 		cache.simulate(mod);
 
