@@ -69,10 +69,15 @@ allowBuilds:
 # version is older than 7 days. SECURITY.md → "Dependency release age" has the whole procedure.
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # GHSA-ghv9-86vm-4v8m (cross-spawn, critical: command injection on Windows when spawning batch files): fixed in
-  # 7.1.0, published 2026-11-28 18:48 UTC. eslint depends on cross-spawn ^7.0.6. Delete this entry after
-  # 2026-12-05 18:48 UTC, when 7.1.0 is older than the quarantine.
-  - 'cross-spawn@7.1.0'
+  # GHSA-w3gc-668g-rf8f (cross-spawn, high: command injection on Windows when the command is not a plain program name
+  # or path): fixed in 7.1.1, published 2026-11-28 23:09 UTC. It also carries 7.1.0's fix for GHSA-ghv9-86vm-4v8m.
+  # eslint depends on cross-spawn ^7.0.6. Delete this entry after 2026-12-05 23:09 UTC, when 7.1.1 is older than the
+  # quarantine.
+  - 'cross-spawn@7.1.1'
+  # GHSA-3924-r96c-gp9w (minimatch, low: a `__proto__` key in the options poisons the module-wide matcher cache for
+  # later callers): fixed in 11.0.10, published 2026-11-30 19:39 UTC. eslint and @eslint/config-array depend on
+  # minimatch 11. Delete this entry after 2026-12-07 19:39 UTC, when 11.0.10 is older than the quarantine.
+  - 'minimatch@11.0.10'
 
 # ─── Security remediation — force patched transitive versions ──────────────────────────────────────
 # Every advisory `pnpm audit` reports against this tree is in DEV TOOLING — none touch the runtime deps
