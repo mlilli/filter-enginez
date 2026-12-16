@@ -234,7 +234,6 @@ const MINIMATCH_MOVES = {
 	'@eslint/config-array': {},
 	'@typescript-eslint/typescript-estree': {},
 	eslint: {},
-	'eslint-plugin-jsx-a11y-x': {},
 	typedoc: {},
 };
 
@@ -353,11 +352,10 @@ const ACCEPTED = [
 	},
 	{
 		async check() {
-			// The version of each dependent whose code was read for `minimatch.escape`: neither calls it.
-			// eslint-plugin-jsx-a11y-x calls only `minimatch(name, pattern)`, and typedoc's file discovery
-			// builds its patterns without escaping.
+			// The version of each dependent whose code was read for `minimatch.escape`: typedoc's file
+			// discovery builds its patterns without escaping.
 			/** @type {Record<string, string>} */
-			const reviewed = { 'eslint-plugin-jsx-a11y-x': '0.2.0', typedoc: '0.28.20' };
+			const reviewed = { typedoc: '0.28.20' };
 			const status = await minimatchStatus('11.0.8');
 			const unreviewed = status.vulnerable.filter((dependent) => lockfileVersions(dependent).join() !== reviewed[dependent]);
 			let action = `${unreviewed.join(', ')} resolve(s) minimatch < 11.0.8 at a version nobody read — check whether it calls minimatch.escape`;
