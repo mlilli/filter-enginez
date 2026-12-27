@@ -75,7 +75,7 @@ which predates the fix. To take the fix without waiting:
 
 A small set of advisories are deliberately suppressed from `pnpm audit` via `auditConfig.ignoreGhsas` in
 [`pnpm-workspace.yaml`](./pnpm-workspace.yaml). Each sits on a development or build-tooling path; none is reachable from
-the runtime code of a published package. Last reviewed 2026-12-15.
+the runtime code of a published package. Last reviewed 2026-12-26.
 
 Suppressing an advisory hides it, including a high one, so each acceptance has a machine-checkable premise, and
 something fails when that premise expires. Where an entry below says **no fix exists**, the latest published version of
