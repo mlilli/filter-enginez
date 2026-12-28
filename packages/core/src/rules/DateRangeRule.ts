@@ -341,7 +341,7 @@ function matchesDateRange(value: unknown, config: DateRangeRuleConfig): boolean 
 	if (!date) {
 		return false;
 	}
-	const resolved = config.preset ? resolvePreset(config.preset, config.timeZone) : { end: config.end, start: config.start };
+	const resolved = dateBoundsOf(config);
 
 	if (resolved.start && date < resolved.start) {
 		return false;
@@ -364,12 +364,8 @@ function matchesDayRange(value: unknown, config: DateRangeDayConfig): boolean {
 	if (!isCalendarDay(value)) {
 		return false;
 	}
-	let resolved = dayBoundsByConfig.get(config);
+	const resolved = dayBoundsOf(config);
 
-	if (resolved === undefined) {
-		resolved = config.preset === undefined ? { end: config.end, start: config.start } : resolveDayPreset(config.preset, config.today);
-		dayBoundsByConfig.set(config, resolved);
-	}
 	if (resolved.start !== undefined && value < resolved.start) {
 		return false;
 	}
@@ -378,6 +374,39 @@ function matchesDayRange(value: unknown, config: DateRangeDayConfig): boolean {
 	}
 
 	return true;
+}
+
+/**
+ * The bounds a Date-mode config compares with at this moment: its preset's window, or its own start and
+ * end.
+ *
+ * @param config - The rule's Date-mode config
+ * @returns The bounds
+ *
+ * @internal Shared with the engine's field range index, so the rule and the index read a config alike.
+ */
+export function dateBoundsOf(config: DateRangeRuleConfig): { end?: Date; start?: Date; } {
+	return config.preset ? resolvePreset(config.preset, config.timeZone) : { end: config.end, start: config.start };
+}
+
+/**
+ * The bounds a day-mode config compares with: its preset's window from its `today`, or its own start and
+ * end. Resolved once per config object.
+ *
+ * @param config - The rule's day-mode config
+ * @returns The bounds
+ *
+ * @internal Shared with the engine's field range index, so the rule and the index read a config alike.
+ */
+export function dayBoundsOf(config: DateRangeDayConfig): { end?: string; start?: string; } {
+	let resolved = dayBoundsByConfig.get(config);
+
+	if (resolved === undefined) {
+		resolved = config.preset === undefined ? { end: config.end, start: config.start } : resolveDayPreset(config.preset, config.today);
+		dayBoundsByConfig.set(config, resolved);
+	}
+
+	return resolved;
 }
 
 /**
@@ -460,7 +489,7 @@ export function resolveDayPreset(preset: DateRangePreset, today: string | undefi
  *
  * @internal
  */
-function coerceToDate(value: unknown, timeZone: DateRangeTimeZone | undefined): Date | null {
+export function coerceToDate(value: unknown, timeZone: DateRangeTimeZone | undefined): Date | null {
 	if (value instanceof Date) {
 		return Number.isNaN(value.getTime()) ? null : value;
 	}

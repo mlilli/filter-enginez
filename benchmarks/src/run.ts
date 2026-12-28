@@ -99,11 +99,12 @@ async function main(): Promise<void> {
 
 		for (const tier of tiers) {
 			const cells = buildMatrix(scenario.applicableAxes);
+			const minimum = Math.min(iterations, scenario.maxIterations ?? iterations);
 			const bench = new Bench({
-				iterations,
+				iterations: minimum,
 				throws: true,
 				time: timeMs,
-				warmupIterations: Math.min(iterations, MAX_WARMUP_ITERATIONS),
+				warmupIterations: Math.min(minimum, MAX_WARMUP_ITERATIONS),
 				warmupTime: warmupMs,
 			});
 			const teardowns: (() => Promise<void> | void)[] = [];

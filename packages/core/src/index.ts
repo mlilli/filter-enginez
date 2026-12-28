@@ -161,6 +161,8 @@ export {
 	AUTO_BITMAP_THRESHOLD,
 	BitmapIndex,
 	ExclusionGraph,
+	FIELD_INDEX_AUTO_THRESHOLD,
+	type FieldIndexMode,
 	initializeBitmapAcceleration,
 	isBitmapAccelerationReady,
 	SimulationCache,

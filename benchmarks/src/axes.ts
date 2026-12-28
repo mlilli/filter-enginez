@@ -9,7 +9,7 @@
 import type { AccelerationOptions } from '@filter-enginez/core';
 
 /** Identifiers for the live acceleration axes. */
-export type AxisId = 'bitmap' | 'exclusionGraph' | 'simulationCache' | 'spatialIndex' | 'textIndex';
+export type AxisId = 'bitmap' | 'exclusionGraph' | 'fieldIndex' | 'simulationCache' | 'spatialIndex' | 'textIndex';
 
 /** One candidate setting for an axis — a labelled fragment of `AccelerationOptions`. */
 export interface AxisSetting {
@@ -27,7 +27,8 @@ export interface Axis {
 
 /**
  * The axis registry. `exclusionGraph` sweeps `lazy` vs `off` (eager is query-identical to lazy,
- * so it adds no measurement value here); the rest sweep their on/off poles.
+ * so it adds no measurement value here); `textIndex` sweeps all three, since the substring modes use the
+ * index only with `'on'`; the rest sweep their on/off poles.
  */
 export const AXES: Readonly<Record<AxisId, Axis>> = {
 	bitmap: {
@@ -42,6 +43,13 @@ export const AXES: Readonly<Record<AxisId, Axis>> = {
 		settings: [
 			{ label: 'exclGraph:lazy', value: { exclusionGraph: 'lazy' } },
 			{ label: 'exclGraph:off', value: { exclusionGraph: 'off' } },
+		],
+	},
+	fieldIndex: {
+		id: 'fieldIndex',
+		settings: [
+			{ label: 'fieldIndex:auto', value: { fieldIndex: 'auto' } },
+			{ label: 'fieldIndex:off', value: { fieldIndex: 'off' } },
 		],
 	},
 	simulationCache: {
@@ -62,6 +70,7 @@ export const AXES: Readonly<Record<AxisId, Axis>> = {
 		id: 'textIndex',
 		settings: [
 			{ label: 'textIndex:auto', value: { textIndex: 'auto' } },
+			{ label: 'textIndex:on', value: { textIndex: 'on' } },
 			{ label: 'textIndex:off', value: { textIndex: 'off' } },
 		],
 	},

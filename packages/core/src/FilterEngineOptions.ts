@@ -67,6 +67,17 @@ export interface AccelerationOptions {
 	 */
 	readonly exclusionGraph?: 'eager' | 'lazy' | 'off';
 	/**
+	 * Field indexes for value and range rules. `'auto'` (default) engages them once the source data
+	 * is large enough to repay building one (the text index's floor) and a field is asked about a second
+	 * time, so a filter set once costs a scan; `'on'` forces them regardless of size, from the first; `'off'` evaluates those rules by the per-item predicate. When engaged, `InSetRule`,
+	 * `InSetofSetsRule`, `ValueRule` and `BooleanRule` read their bitmap from the field's value
+	 * postings, and `RangeRule`, `NumericComparisonRule` and `DateRangeRule` from the field's values
+	 * kept in order, so a changed selection or range costs about what it returns rather than a pass
+	 * over every item. The indexes keep up with `applySourceChanges`. Only affects the bitmap-build
+	 * path, so it's inert when `bitmap: 'off'`.
+	 */
+	readonly fieldIndex?: 'auto' | 'off' | 'on';
+	/**
 	 * LRU memoization of `engine.simulate()` results. `true` (default) caches by
 	 * modification + active-rule + version fingerprint; `false` recomputes every call (the
 	 * memoization layer's off-switch for the benchmark matrix).
@@ -80,14 +91,16 @@ export interface AccelerationOptions {
 	 */
 	readonly spatialIndex?: 'auto' | 'off';
 	/**
-	 * Inverted text index (word + character-trigram postings) for `TextSearchRule`'s `'allWords'`
-	 * mode and `FuzzySearchRule`. `'auto'` (default) engages the index for an applicable text rule
+	 * Inverted text index (word + character-trigram postings) for `TextSearchRule` and
+	 * `FuzzySearchRule`. `'auto'` (default) engages the index for an applicable text rule
 	 * only once the source data is large enough to repay the posting-build cost (a measured floor);
 	 * `'on'` forces it regardless of size (for known repeated-query workloads on smaller data);
 	 * `'off'` evaluates those rules by the per-item predicate. When engaged it serves `'allWords'`
 	 * authoritatively (an exact AND of word postings) and prunes fuzzy candidates via the sound
-	 * trigram bound before the exact Fuse confirm. Substring / `'tokenized'` matching is never
-	 * index-served (native `String.includes` already outperforms it).
+	 * trigram bound before the exact Fuse confirm. The other modes (`'tokenized'`, `'substring'` and
+	 * the rest) use it only with `'on'`: they narrow to the items holding every trigram of the query,
+	 * each confirmed by the rule, but the first search builds the postings, which over long text costs
+	 * many scans, and so does the first after each `setSourceData`.
 	 */
 	readonly textIndex?: 'auto' | 'off' | 'on';
 }

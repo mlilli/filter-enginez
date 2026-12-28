@@ -52,6 +52,14 @@ export interface RoaringBitmap32 {
 	 */
 	clone(): RoaringBitmap32;
 	/**
+	 * Free the set's WebAssembly memory now, instead of when the garbage collector finalizes it; the set
+	 * cannot be used again. The engine disposes the temporary sets it makes and no one else holds, since
+	 * a collector that runs on JavaScript memory alone can let WebAssembly memory run out first.
+	 *
+	 * @returns Whether it was freed now (`false` when it already was)
+	 */
+	dispose(): boolean;
+	/**
 	 * Whether the set holds an integer.
 	 *
 	 * @param value - The integer

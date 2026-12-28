@@ -23,6 +23,8 @@ export interface Scenario {
 	readonly applicableAxes: readonly AxisId[];
 	/** One-line description of what the scenario measures. */
 	readonly description: string;
+	/** The most samples to demand of a cell too slow for the runner's default minimum. */
+	readonly maxIterations?: number;
 	/** Stable kebab-case identifier — the RESULTS.md section anchor + JSON key. */
 	readonly id: string;
 	/** When `true`, the runner skips this scenario and lists it as pending. */

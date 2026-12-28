@@ -4,6 +4,7 @@
  *
  * @remarks
  * Covers `queryAllWords` (exact AND, absent word → empty, disjoint short-circuit, empty query),
+ * `queryEveryTrigram` (the AND of trigram postings, across words; absent trigram or none → empty),
  * `queryFuzzyCandidates` (superset counting, absent-trigram skip, the min-shared threshold),
  * `isReady` (fresh / words-only / trigrams-only), `clear`, source-data-version rebuild, and the
  * build-time skips of hole items + non-string fields. Drives a real WASM-initialized Roaring
@@ -69,6 +70,18 @@ describe('TextInvertedIndex.queryAllWords', () => {
 
 	it('returns empty for an empty word list', () => {
 		expect(makeIndex().queryAllWords([]).toArray()).toEqual([]);
+	});
+});
+
+describe('TextInvertedIndex.queryEveryTrigram', () => {
+	it('keeps the items holding every trigram, across words too', () => {
+		expect(sorted(makeIndex().queryEveryTrigram(['lea', 'eat']).toArray())).toEqual([0, 2]);
+		expect(sorted(makeIndex().queryEveryTrigram(['oak', 'k l']).toArray())).toEqual([0]);
+	});
+
+	it('returns empty when a trigram is absent, or none is asked', () => {
+		expect(makeIndex().queryEveryTrigram(['oak', 'zzz']).toArray()).toEqual([]);
+		expect(makeIndex().queryEveryTrigram([]).toArray()).toEqual([]);
 	});
 });
 

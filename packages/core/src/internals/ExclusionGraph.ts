@@ -100,8 +100,8 @@ export class ExclusionGraph<T> {
 	 *
 	 * @remarks
 	 * **Where the payoff is.** In the `simulate` path this short-circuit is roughly cost-neutral
-	 * (`benchmarks/RESULTS.md`): for a not-yet-active candidate it builds the candidate bitmap (the
-	 * O(N) cost), and the bitmap path it replaces also stops on an empty intersection. And
+	 * (`benchmarks/RESULTS.md`): for a not-yet-active candidate it builds the candidate bitmap, as the
+	 * bitmap path it replaces does, and that path also stops on an empty intersection. And
 	 * `SimulationCache` gates this call on `isReady`, so a pure `lazy` workload never self-builds
 	 * here. The graph's real payoff is the O(1) direct queries — {@link areExclusive} /
 	 * {@link getExclusions} on active rules — for "which filters are incompatible" UI.

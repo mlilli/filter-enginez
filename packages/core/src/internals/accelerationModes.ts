@@ -31,18 +31,38 @@ export type AccelerationMode = 'auto' | 'bitmap' | 'predicate';
 export type SpatialIndexMode = 'auto' | 'off';
 
 /**
- * Inverted-text-index engagement for `TextSearchRule` (`'allWords'`) + `FuzzySearchRule` bitmaps.
+ * Inverted-text-index engagement for `TextSearchRule` + `FuzzySearchRule` bitmaps.
  *
  * - `'auto'` (default) — engage the index only at source data ≥ {@link TEXT_INDEX_AUTO_THRESHOLD}
  *   items (below that a single predicate scan is sub-millisecond and the posting-build overhead
  *   isn't repaid — see the constant). When engaged, serve `'allWords'` from word postings
  *   (authoritative) and pre-filter fuzzy candidates from trigram postings before the Fuse confirm.
- * - `'on'` — always engage the index regardless of size (skips the floor).
+ *   The other text modes scan: a substring scan is fast, and the first indexed search would pay for
+ *   the trigram postings, which over long text costs many scans.
+ * - `'on'` — always engage the index regardless of size (skips the floor), and also narrow the other
+ *   text modes to the items holding every trigram of the query before the rule's own confirm.
  * - `'off'` — build those rules' bitmaps by the per-item predicate scan (no inverted index).
  *
  * Only affects the bitmap-build path; inert when `acceleration.bitmap: 'off'`.
  */
 export type TextIndexMode = 'auto' | 'off' | 'on';
+
+/**
+ * Field-index engagement for value and range rule bitmaps.
+ *
+ * - `'auto'` (default) — engage at source data ≥ {@link FIELD_INDEX_AUTO_THRESHOLD} items, from the second
+ *   time a field is asked about: a field's first rule scans, and the next builds the index. When engaged,
+ *   `InSetRule`, `InSetofSetsRule`, `ValueRule` and `BooleanRule` read their bitmap from a field's value
+ *   postings (a union or intersection of them), and `RangeRule`, `NumericComparisonRule` and
+ *   `DateRangeRule` from a field's values kept in order (a binary search, then the items inside).
+ * - `'on'` — always engage, regardless of size, from a field's first rule.
+ * - `'off'` — build those rules' bitmaps by the per-item predicate scan.
+ *
+ * Only affects the bitmap-build path; inert when `acceleration.bitmap: 'off'`. A field is known by its
+ * extractor, so rules share an index when they share a path or the same function: one written inline in
+ * each rule is a new field each time, and `'auto'` never builds an index for it.
+ */
+export type FieldIndexMode = 'auto' | 'off' | 'on';
 
 /**
  * Source-data-size threshold for `'auto'` mode — engage the bitmap path at or above this
@@ -59,9 +79,16 @@ export const AUTO_BITMAP_THRESHOLD = 500;
  * below this size.
  *
  * @remarks
- * A cold posting-build costs about as much as one predicate scan (both tokenize every item, and
- * Roaring adds a small constant factor), while a warm query is nearly flat and the scan grows
+ * A cold word-posting build costs about as much as one `'allWords'` predicate scan (both tokenize every
+ * item, and Roaring adds a small constant factor), while a warm query is nearly flat and the scan grows
  * linearly — so the index wins from the second query on. `'auto'` waits until the scan itself
  * starts to cost (≥ this floor); `'on'` engages it at any size for repeated-query workloads.
  */
 export const TEXT_INDEX_AUTO_THRESHOLD = 500;
+
+/**
+ * Source-data-size floor for the field indexes in `'auto'` mode — the text index's floor: below it a
+ * scan is already sub-millisecond. Building an index costs several scans, so at or above it `'auto'` still
+ * scans for a field's first rule and builds only once the field is asked about again.
+ */
+export const FIELD_INDEX_AUTO_THRESHOLD = TEXT_INDEX_AUTO_THRESHOLD;

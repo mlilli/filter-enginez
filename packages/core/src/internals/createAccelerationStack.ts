@@ -48,6 +48,7 @@ export function createAccelerationStack<T>(
 		bitmapMode,
 		options.spatialIndex ?? 'auto',
 		options.textIndex ?? 'auto',
+		options.fieldIndex ?? 'auto',
 	);
 	const exclusionGraph = new ExclusionGraph<T>(store, bitmapIndex, exclusionGraphMode);
 	const simulationCache = new SimulationCache<T>(store, {

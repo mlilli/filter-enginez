@@ -51,8 +51,9 @@ runner so a test-runner upgrade can't perturb the numbers.
 The harness is a **generic cartesian product over registered acceleration axes**, so the matrix grows without rework as
 axes are added:
 
-- Axes: `bitmap`, `exclusionGraph`, `simulationCache`, `spatialIndex`, `textIndex` (2⁵ = 32 cells). Worker offload is
-  not an axis: it moves work off the main thread rather than making it faster, so it has no in-process cell to time.
+- Axes: `bitmap`, `exclusionGraph`, `fieldIndex`, `simulationCache`, `spatialIndex`, `textIndex` (2⁵ × 3 = 96 cells).
+  Worker offload is not an axis: it moves work off the main thread rather than making it faster, so it has no in-process
+  cell to time.
 
 Each scenario declares its **applicable axes**, so degenerate cells collapse (the R-tree axis applies only to
 `geo-radius-query`).
@@ -67,6 +68,9 @@ Each scenario declares its **applicable axes**, so degenerate cells collapse (th
 | `bayesian-suggest`       | Bayesian co-occurrence top-3 suggestions                            | live   |
 | `geo-radius-query`       | "Within X km of Y" — R-tree vs haversine scan                       | live   |
 | `text-search-query`      | Whole-word `allWords` via the Roaring inverted text index vs scan   | live   |
+| `substring-search-query` | Substring `tokenized` via trigram narrowing plus a match vs scan    | live   |
+| `value-rule-query`       | A changed set of values (`InSetRule`) via value postings vs scan    | live   |
+| `range-rule-query`       | A changed numeric band (`RangeRule`) via values in order vs scan    | live   |
 | `fuzzy-search-strict`    | Typo-tolerant search (t=0.2) — trigram candidate pre-filter vs Fuse | live   |
 | `fuzzy-search-loose`     | Default-threshold fuzzy (t=0.4) — guardrail that the bound bypasses | live   |
 | `replay-action-log-50`   | Action-log replay of 50 actions                                     | live   |
@@ -80,16 +84,16 @@ Each scenario declares its **applicable axes**, so degenerate cells collapse (th
 ## Why there's no exclusion-graph scenario
 
 `exclusionGraph:lazy` vs `off` reads **flat** in `simulate-per-option` — 1.0× at both tiers, every pair of cells within
-6% of each other and neither setting consistently ahead — and a dedicated scenario would too, even when every simulated
+15% of each other and neither setting consistently ahead — and a dedicated scenario would too, even when every simulated
 option is mutually exclusive with a standing rule. Two structural reasons:
 
 1. **`lazy` never fires the short-circuit in a simulate loop.** `SimulationCache` gates the exclusion check on
    `exclusionGraph.isReady`, which is `false` until the graph is built — and only `eager` (or an explicit
    `precomputeExclusions()` / a direct `areExclusive` call) builds it. A pure `lazy` + simulate workload never
    self-builds, so `lazy` is behaviorally identical to `off` there.
-2. **Even `eager` gains nothing measurable.** `wouldExcludeAll` rebuilds the candidate rule's bitmap (the O(N) cost) for
-   a not-yet-active hypothetical, and the bitmap path it would replace _also_ short-circuits on an empty intersection —
-   so the win is an AND-chain tail the candidate build dwarfs.
+2. **Even `eager` gains nothing measurable.** `wouldExcludeAll` builds the candidate rule's bitmap for a not-yet-active
+   hypothetical, as the bitmap path it would replace does, and that path _also_ short-circuits on an empty intersection
+   — so the win is an AND-chain tail the candidate build dwarfs.
 
 The exclusion graph's genuine payoff is its **direct-query API** — `engine.exclusionGraph.areExclusive(a, b)` /
 `getExclusions(id)` for "grey out incompatible filters," O(1) after one build — which the on/off axis matrix can't

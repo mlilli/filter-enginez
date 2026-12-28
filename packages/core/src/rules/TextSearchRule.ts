@@ -101,34 +101,8 @@ export class TextSearchRule extends FilterRule {
 			return true;
 		}
 		const fold = textFoldOf(config);
-		const haystack = foldText(fieldValue, fold);
-		const needle = foldText(query, fold);
 
-		switch (mode) {
-			case 'allWords': {
-				const queryWords = extractWords(needle);
-
-				if (queryWords.length === 0) {
-					return true;
-				}
-				const haystackWords = new Set(extractWords(haystack));
-
-				return queryWords.every((word) => haystackWords.has(word));
-			}
-			case 'endsWith':
-				return haystack.endsWith(needle);
-			case 'exact':
-				return haystack === needle;
-			case 'startsWith':
-				return haystack.startsWith(needle);
-			case 'substring':
-				return haystack.includes(needle);
-			case 'tokenized': {
-				const tokens = needle.split(/\s+/).filter((token) => token.length > 0);
-
-				return tokens.every((token) => haystack.includes(token));
-			}
-		}
+		return matchesFoldedText(foldText(fieldValue, fold), foldText(query, fold), mode);
 	};
 
 	config: TextSearchRuleConfig;
@@ -171,6 +145,45 @@ export class TextSearchRule extends FilterRule {
 	 */
 	extractText(item: unknown): string | undefined {
 		return coerceStringField(this.getFieldValue(item));
+	}
+}
+
+/**
+ * Whether text matches a query in a mode, both already folded — the rule's own test, shared with the
+ * engine's text index so a candidate it confirms is judged exactly as a scan judges it.
+ *
+ * @param haystack - The field's text, folded
+ * @param needle - The query, folded the same way
+ * @param mode - The mode
+ * @returns `true` when it matches
+ *
+ * @internal
+ */
+export function matchesFoldedText(haystack: string, needle: string, mode: TextSearchMode): boolean {
+	switch (mode) {
+		case 'allWords': {
+			const queryWords = extractWords(needle);
+
+			if (queryWords.length === 0) {
+				return true;
+			}
+			const haystackWords = new Set(extractWords(haystack));
+
+			return queryWords.every((word) => haystackWords.has(word));
+		}
+		case 'endsWith':
+			return haystack.endsWith(needle);
+		case 'exact':
+			return haystack === needle;
+		case 'startsWith':
+			return haystack.startsWith(needle);
+		case 'substring':
+			return haystack.includes(needle);
+		case 'tokenized': {
+			const tokens = needle.split(/\s+/).filter((token) => token.length > 0);
+
+			return tokens.every((token) => haystack.includes(token));
+		}
 	}
 }
 

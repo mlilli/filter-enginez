@@ -4,8 +4,8 @@
  *
  * @remarks
  * Per `docs/architecture.md` §8a (Consumer 2). Lives INSIDE `BitmapIndex` (the `SpatialIndex`
- * precedent), keyed per field, so the bitmap it produces composes with the other rules' bitmaps
- * in one native intersection. Two posting maps, built **lazily and separately**:
+ * precedent, through `RuleIndexes`), keyed per field, so the bitmap it produces composes with the
+ * other rules' bitmaps in one native intersection. Two posting maps, built **lazily and separately**:
  *
  *   - `words` — `word → RoaringBitmap32` of the slots whose item's field contains that whole
  *     word. Powers `allWords` **authoritatively**: `queryAllWords` ANDs the query words' postings
@@ -13,8 +13,9 @@
  *   - `trigrams` — `trigram → RoaringBitmap32` of indices whose field contains that character
  *     trigram. Powers the fuzzy **candidate** pre-filter: `queryFuzzyCandidates` keeps indices
  *     sharing ≥ `minSharedTrigrams` of the pattern's distinct trigrams — a provable superset of the
- *     Fuse matches (see `fuzzyTrigramBound`), which the caller confirms with the exact Fuse pass.
- *     Built only when a fuzzy pattern with a usable bound asks.
+ *     Fuse matches (see `fuzzyTrigramBound`), which the caller confirms with the exact Fuse pass. And
+ *     the substring-family **confirm**: `queryEveryTrigram` keeps the indices holding all of a query's
+ *     trigrams, which the caller confirms with the rule's `action`. Built only when one of them asks.
  *
  * **Needs `roaring-wasm`.** Postings are the library's `RoaringBitmap32`s, built through the
  * `roaringInit` adapter, so the index serves queries only once `initializeBitmapAcceleration()` has
@@ -44,6 +45,7 @@ import type { RoaringBitmap32 } from './roaringBitmap.js';
 
 import { DEFAULT_TEXT_FOLD, foldText, type TextFold } from '../lib/textFold.js';
 import { distinctTrigrams, extractWords } from '../lib/textTokens.js';
+import { addTo, freePostings, takeFrom } from './postings.js';
 import { createRoaringBitmap } from './roaringInit.js';
 
 /**
@@ -53,6 +55,7 @@ import { createRoaringBitmap } from './roaringInit.js';
  * @typeParam T - The source-data item type
  */
 export class TextInvertedIndex<T> {
+	private _texts: FoldedTexts | undefined;
 	private _trigrams: Postings | undefined;
 	private _words: Postings | undefined;
 
@@ -161,8 +164,70 @@ export class TextInvertedIndex<T> {
 		return candidates;
 	}
 
-	/** Drop both posting maps. Next query rebuilds from scratch. */
+	/**
+	 * The slots whose field holds EVERY one of these trigrams — the AND of their postings: a superset of
+	 * the items whose folded text holds a string made of them, which the caller confirms one by one.
+	 *
+	 * @param trigrams - Distinct trigrams, folded as this index folds. Any absent from the index yields
+	 *   an empty bitmap.
+	 * @returns A fresh `RoaringBitmap32` of the candidate slots (owned by the caller)
+	 */
+	queryEveryTrigram(trigrams: readonly string[]): RoaringBitmap32 {
+		const postings = this._ensureTrigrams();
+		let accumulator: RoaringBitmap32 | undefined;
+
+		for (const trigram of trigrams) {
+			const posting = postings.get(trigram);
+
+			if (posting === undefined) {
+				return createRoaringBitmap();
+			}
+			if (accumulator === undefined) {
+				accumulator = posting.clone();
+			} else {
+				accumulator.andInPlace(posting);
+			}
+		}
+
+		return accumulator ?? createRoaringBitmap();
+	}
+
+	/**
+	 * Every slot's field text, folded as this index folds (`undefined` for an empty slot or a field that
+	 * is not text): what a confirm matches a folded query against, without folding each candidate again.
+	 * Built on first ask, and kept current as the postings are.
+	 *
+	 * @returns The folded texts, by slot
+	 */
+	foldedTexts(): readonly (string | undefined)[] {
+		// Read the version so a computed that consults the texts reruns on every source-data change.
+		void this._store.sourceDataVersion.value;
+		const { slots } = this._store;
+		const now = slots.sequence;
+		const texts = this._texts;
+
+		if (texts?.sequence === now) {
+			return texts.texts;
+		}
+		const changes = texts === undefined ? null : slots.changesSince(texts.sequence);
+
+		if (texts === undefined || changes === null) {
+			this._texts = { sequence: now, texts: slots.items.map((item) => this._foldedTextOf(item)) };
+		} else {
+			for (const { next, slot } of changes) {
+				texts.texts[slot] = this._foldedTextOf(next);
+			}
+			this._texts = { sequence: now, texts: texts.texts };
+		}
+
+		return this._texts.texts;
+	}
+
+	/** Drop the folded texts and the posting maps, freeing every posting. Next query rebuilds from scratch. */
 	clear(): void {
+		freePostings(this._trigrams?.map);
+		freePostings(this._words?.map);
+		this._texts = undefined;
 		this._trigrams = undefined;
 		this._words = undefined;
 	}
@@ -206,6 +271,8 @@ export class TextInvertedIndex<T> {
 		const changes = slots.changesSince(postings.sequence);
 
 		if (changes === null) {
+			freePostings(postings.map);
+
 			return { map: this._buildPostings(tokenize), sequence: now };
 		}
 		for (const { next, previous, slot } of changes) {
@@ -221,6 +288,18 @@ export class TextInvertedIndex<T> {
 	}
 
 	/**
+	 * An item's field text, folded; `undefined` for no item or no text.
+	 *
+	 * @param item - The item, or `undefined` for an empty slot
+	 * @returns The folded text
+	 */
+	private _foldedTextOf(item: T | undefined): string | undefined {
+		const text = item === undefined ? undefined : this._getText(item);
+
+		return text === undefined ? undefined : foldText(text, this._fold);
+	}
+
+	/**
 	 * An item's distinct tokens, as its postings hold them; none for no item or no text.
 	 *
 	 * @param item - The item, or `undefined` for an empty slot
@@ -228,9 +307,9 @@ export class TextInvertedIndex<T> {
 	 * @returns The tokens
 	 */
 	private _tokensOf(item: T | undefined, tokenize: Tokenize): Iterable<string> {
-		const text = item === undefined ? undefined : this._getText(item);
+		const text = this._foldedTextOf(item);
 
-		return text === undefined ? [] : tokenize(foldText(text, this._fold));
+		return text === undefined ? [] : tokenize(text);
 	}
 
 	/**
@@ -256,6 +335,13 @@ export class TextInvertedIndex<T> {
 
 		return map;
 	}
+}
+
+/** Every slot's folded text and where it stands against the store's slots. */
+interface FoldedTexts {
+	/** The slots' sequence it was built or caught up at. */
+	readonly sequence: number;
+	readonly texts: (string | undefined)[];
 }
 
 /** Maps one item's folded field text to its distinct tokens. */
@@ -285,42 +371,4 @@ const wordsOf: Tokenize = (normalizedText) => new Set(extractWords(normalizedTex
  */
 function isCurrent(postings: Postings | undefined, now: number): boolean {
 	return postings !== undefined && postings.sequence === now;
-}
-
-/**
- * Add a slot to a token's posting, making the posting on first use.
- *
- * @param map - The postings
- * @param token - The token
- * @param slot - The slot
- */
-function addTo(map: Map<string, RoaringBitmap32>, token: string, slot: number): void {
-	let posting = map.get(token);
-
-	if (posting === undefined) {
-		posting = createRoaringBitmap();
-		map.set(token, posting);
-	}
-	posting.add(slot);
-}
-
-/**
- * Take a slot out of a token's posting, dropping the posting once empty.
- *
- * @param map - The postings
- * @param token - The token
- * @param slot - The slot
- */
-function takeFrom(map: Map<string, RoaringBitmap32>, token: string, slot: number): void {
-	const posting = map.get(token);
-
-	/* v8 ignore start -- defensive: an item's tokens were posted when it went in; only an item changed in place, which the engine does not support, can lack one */
-	if (posting === undefined) {
-		return;
-	}
-	/* v8 ignore stop */
-	posting.remove(slot);
-	if (posting.size === 0) {
-		map.delete(token);
-	}
 }

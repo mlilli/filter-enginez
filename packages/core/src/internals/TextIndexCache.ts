@@ -7,7 +7,7 @@
  * text rules on one field that fold text alike share an index, and a query change never rebuilds
  * it. Fuzzy rules and plain `'allWords'` rules share the default fold; a `TextSearchRule` with
  * `diacritics` or `locale` gets an index of its own, built on first use. Each index self-invalidates
- * on a source-data version bump; `clear()` drops them all.
+ * on a source-data version bump; `clear()` drops them all and frees their postings.
  *
  * @packageDocumentation
  */
@@ -15,9 +15,10 @@
 import type { FuzzySearchRule } from '../rules/FuzzySearchRule.js';
 import type { TextSearchRule } from '../rules/TextSearchRule.js';
 import type { InternalStore } from '../store/InternalStore.js';
-import type { FieldExtractor } from '../types.js';
 
 import { type TextFold, textFoldKey } from '../lib/textFold.js';
+import { ExtractorMap } from './ExtractorMap.js';
+import { PostingHolders } from './postings.js';
 import { TextInvertedIndex } from './TextInvertedIndex.js';
 
 /**
@@ -26,7 +27,9 @@ import { TextInvertedIndex } from './TextInvertedIndex.js';
  * @typeParam T - The source-data item type
  */
 export class TextIndexCache<T> {
-	private readonly _byField = new Map<FieldExtractor, Map<string, TextInvertedIndex<T>>>();
+	private readonly _byField = new ExtractorMap<Map<string, TextInvertedIndex<T>>>();
+
+	private readonly _holders = new PostingHolders();
 
 	/**
 	 * The index for a rule's field and a fold, built (empty, its postings still lazy) on first ask.
@@ -49,13 +52,15 @@ export class TextIndexCache<T> {
 		if (index === undefined) {
 			index = new TextInvertedIndex<T>(store, (item) => rule.extractText(item), fold);
 			byFold.set(key, index);
+			this._holders.add(index);
 		}
 
 		return index;
 	}
 
-	/** Drop every index (on source-data change / reset). */
+	/** Drop every index and free its postings (on source-data change / reset). */
 	clear(): void {
+		this._holders.freeAll();
 		this._byField.clear();
 	}
 }

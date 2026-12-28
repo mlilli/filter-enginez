@@ -406,14 +406,16 @@ export function getRoaringBitmap32(): RoaringBitmap32Constructor {
 }
 
 /**
- * A new, empty `RoaringBitmap32` from the library `initializeBitmapAcceleration()` loaded.
+ * A new `RoaringBitmap32` from the library `initializeBitmapAcceleration()` loaded: empty, or holding
+ * some values, added in one call.
  *
+ * @param values - The values it starts with, in any order; none when absent
  * @returns The bitmap, owned by the caller
  * @throws {FilterEngineModeError} `MODE_ACCELERATION_NOT_READY` when init has not resolved,
  *   as {@link getRoaringBitmap32} does
  */
-export function createRoaringBitmap(): RoaringBitmap32 {
+export function createRoaringBitmap(values?: Uint32Array | readonly number[]): RoaringBitmap32 {
 	const RoaringBitmap = getRoaringBitmap32();
 
-	return new RoaringBitmap();
+	return new RoaringBitmap(values);
 }

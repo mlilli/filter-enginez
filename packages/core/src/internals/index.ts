@@ -12,6 +12,8 @@
 export {
 	type AccelerationMode,
 	AUTO_BITMAP_THRESHOLD,
+	FIELD_INDEX_AUTO_THRESHOLD,
+	type FieldIndexMode,
 	type SpatialIndexMode,
 	TEXT_INDEX_AUTO_THRESHOLD,
 	type TextIndexMode,

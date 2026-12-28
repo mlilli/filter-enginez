@@ -5,7 +5,7 @@
  * Per `docs/architecture.md` §6.1. For each active rule,
  * maintains a `RoaringBitmap32` where bit `i` is 1 iff source-data item `i` passes that rule.
  * Filter intersection then becomes a bitwise AND across bitmaps — O(rules) AND ops instead of
- * O(items × rules) predicate evaluations (39.4× faster than a predicate pass at 10k items with
+ * O(items × rules) predicate evaluations (58.5× faster than a predicate pass at 10k items with
  * warm bitmaps; see `benchmarks/RESULTS.md`).
  *
  * **The bitmap path serves conjunctions only.** It engages for flat-map mode when every filter
@@ -14,9 +14,10 @@
  * {@link BitmapIndex.tryComputeResults} and {@link BitmapIndex.simulateIntersection} return
  * `null`, and the caller evaluates with the predicate path instead — same answer, different cost.
  *
- * **Lazy per-rule build.** A rule's bitmap is built on first access via predicate evaluation
- * across the current source data (`O(items)` per rule, one-time). Cached and reused; cleared
- * on `invalidateRule(ruleId)` (`RULE_CHANGED`) or `clear()` (`SOURCE_DATA_SET`).
+ * **Lazy per-rule build.** A rule's bitmap is built on first access, read from an index when one
+ * answers the rule (`RuleIndexes`), else by predicate evaluation across the current source data
+ * (`O(items)` per rule, one-time). Cached and reused; cleared on `invalidateRule(ruleId)`
+ * (`RULE_CHANGED`) or `clear()` (`SOURCE_DATA_SET`).
  *
  * **Auto-engagement threshold.** In `'auto'` mode, the bitmap path engages when source data
  * length ≥ 500. Below that the bitmap-build cost (one predicate pass) exceeds the
@@ -26,17 +27,13 @@
  */
 
 import type { InternalStore } from '../store/InternalStore.js';
-import type { FieldExtractor, RuleId, SimulationModification } from '../types.js';
+import type { RuleId, SimulationModification } from '../types.js';
 import type { RoaringBitmap32 } from './roaringBitmap.js';
 
 import { isConjunctive } from '../composition/composeFlatExpression.js';
 import { FilterEngineRuleError } from '../errors/index.js';
-import { DEFAULT_TEXT_FOLD } from '../lib/textFold.js';
 import { CompositeRule } from '../rules/CompositeRule.js';
 import { type FilterRule, prepareRuleForCollection } from '../rules/FilterRule.js';
-import { FuzzySearchRule } from '../rules/FuzzySearchRule.js';
-import { GeoProximityRule } from '../rules/GeoProximityRule.js';
-import { TextSearchRule } from '../rules/TextSearchRule.js';
 // Bitmaps come from the `roaringInit` adapter, never from `roaring-wasm` (their type is core's own, `./roaringBitmap.js`):
 // it builds them with the constructor `initializeBitmapAcceleration()` loaded, keeping the library out of the
 // static module graph; exposes `isBitmapAccelerationReady()` for the use-before-init guard below; and keeps the
@@ -44,15 +41,13 @@ import { TextSearchRule } from '../rules/TextSearchRule.js';
 import {
 	type AccelerationMode,
 	AUTO_BITMAP_THRESHOLD,
+	type FieldIndexMode,
 	type SpatialIndexMode,
-	TEXT_INDEX_AUTO_THRESHOLD,
 	type TextIndexMode,
 } from './accelerationModes.js';
 import { catchUpBitmaps } from './catchUpBitmaps.js';
 import { createRoaringBitmap, isBitmapAccelerationReady } from './roaringInit.js';
-import { SpatialIndex } from './SpatialIndex.js';
-import { TextIndexCache } from './TextIndexCache.js';
-import { compileTextPlan, confirmFuzzyCandidates } from './textPlan.js';
+import { RuleIndexes } from './RuleIndexes.js';
 
 /**
  * Per-rule compressed bitmap index. Lazy-built, version-invalidated.
@@ -71,24 +66,18 @@ export class BitmapIndex<T> {
 	 */
 	private _sequence: number | null = null;
 
-	/**
-	 * Per-coordinate-source R-tree cache, keyed by the geo rule's `field` extractor (NOT the
-	 * rule). The tree depends only on (source data, coordinate source), so all geo rules that
-	 * read the same field share one tree and center/radius changes never rebuild it. Populated
-	 * lazily by `_getSpatialIndexFor`; each `SpatialIndex` self-invalidates on a source-data
-	 * version bump, and the map is dropped wholesale on `clear()`.
-	 */
-	private readonly _spatialIndexes = new Map<FieldExtractor, SpatialIndex<T>>();
-
-	/** The inverted text indexes, one per text field and fold — see `TextIndexCache`. */
-	private readonly _textIndexes = new TextIndexCache<T>();
+	/** The indexes a rule's bitmap is read from instead of a scan (R-tree, text, fields). */
+	private readonly _indexes: RuleIndexes<T>;
 
 	constructor(
 		private readonly _store: InternalStore<T>,
 		private readonly _mode: AccelerationMode = 'auto',
-		private readonly _spatialMode: SpatialIndexMode = 'auto',
-		private readonly _textMode: TextIndexMode = 'auto',
-	) {}
+		spatialMode: SpatialIndexMode = 'auto',
+		textMode: TextIndexMode = 'auto',
+		fieldMode: FieldIndexMode = 'auto',
+	) {
+		this._indexes = new RuleIndexes(_store, { field: fieldMode, spatial: spatialMode, text: textMode });
+	}
 
 	/**
 	 * Whether the bitmap index is ready for queries — the configured mode allows the bitmap
@@ -222,7 +211,12 @@ export class BitmapIndex<T> {
 			} // Short-circuit on empty intersection.
 		}
 
-		return this._store.slots.positionsOf(accumulator.toArray());
+		const slots = accumulator.toArray();
+
+		// The clone is this call's own: freed now, not left for the garbage collector (see `RoaringBitmap32.dispose`).
+		accumulator.dispose();
+
+		return this._store.slots.positionsOf(slots);
 	}
 	// #endregion docs:bitmap-compute-results
 
@@ -322,11 +316,11 @@ export class BitmapIndex<T> {
 			bitmaps.push(this.getBitmap(id));
 		}
 
-		// Append the withRule bitmap if present.
-		if (modification.withRule) {
-			const [, withRule] = modification.withRule;
+		// Append the withRule bitmap if present: this call's own, freed with the accumulator below.
+		const hypothetical = modification.withRule === undefined ? undefined : this._buildBitmapForRule(modification.withRule[1]);
 
-			bitmaps.push(this._buildBitmapForRule(withRule));
+		if (hypothetical !== undefined) {
+			bitmaps.push(hypothetical);
 		}
 
 		if (bitmaps.length === 0) {
@@ -358,11 +352,44 @@ export class BitmapIndex<T> {
 			}
 		}
 
-		// Convert slots to items (slot order is source order).
+		const slots = accumulator.toArray();
+
+		accumulator.dispose();
+		hypothetical?.dispose();
+
+		return this._itemsAt(slots);
+	}
+
+	/** Invalidate the cached bitmap for a specific rule (on rule change). */
+	invalidateRule(ruleId: RuleId): void {
+		this._bitmaps.delete(ruleId);
+	}
+
+	/** Clear all bitmaps and indexes (on source-data change / reset). */
+	clear(): void {
+		this._bitmaps.clear();
+		this._indexes.clear();
+		this._sequence = null;
+	}
+
+	/** Diagnostic: how many per-rule bitmaps are currently cached. */
+	get cachedBitmapCount(): number {
+		return this._bitmaps.size;
+	}
+
+	// ─── Internal ──────────────────────────────────────────────────────────
+
+	/**
+	 * The items some slots hold, in slot order, which is source order.
+	 *
+	 * @param slots - Passing slots, ascending
+	 * @returns Their items
+	 */
+	private _itemsAt(slots: readonly number[]): T[] {
 		const slotItems = this._store.slots.items;
 		const result: T[] = [];
 
-		for (const slot of accumulator.toArray()) {
+		for (const slot of slots) {
 			const item = slotItems[slot];
 
 			/* v8 ignore next 3 -- defensive: items is dense; a bitmap index always resolves to an item */
@@ -374,26 +401,6 @@ export class BitmapIndex<T> {
 
 		return result;
 	}
-
-	/** Invalidate the cached bitmap for a specific rule (on rule change). */
-	invalidateRule(ruleId: RuleId): void {
-		this._bitmaps.delete(ruleId);
-	}
-
-	/** Clear all bitmaps + spatial indexes (on source-data change / reset). */
-	clear(): void {
-		this._bitmaps.clear();
-		this._spatialIndexes.clear();
-		this._textIndexes.clear();
-		this._sequence = null;
-	}
-
-	/** Diagnostic: how many per-rule bitmaps are currently cached. */
-	get cachedBitmapCount(): number {
-		return this._bitmaps.size;
-	}
-
-	// ─── Internal ──────────────────────────────────────────────────────────
 
 	/**
 	 * Whether the store and modification are within the bitmap path's competence: no data swap,
@@ -437,8 +444,9 @@ export class BitmapIndex<T> {
 	}
 
 	/**
-	 * Build the per-rule bitmap by predicate-evaluating each source-data item against the rule.
-	 * One-time O(items) cost per rule; the bitmap caches forever (until invalidation).
+	 * Build the per-rule bitmap: read from an index when one answers the rule (`RuleIndexes`: the
+	 * R-tree, the text postings, the field indexes), else by predicate-evaluating each source-data
+	 * item against the rule, a one-time O(items) cost. The bitmap caches until invalidation.
 	 *
 	 * `CompositeRule` inputs would normally short-circuit through the predicate evaluator
 	 * recursively, which works but defeats the bitmap-acceleration purpose. The
@@ -446,21 +454,11 @@ export class BitmapIndex<T> {
 	 * in typical use; for completeness we still evaluate composites here (correct but slow).
 	 */
 	private _buildBitmapForRule(rule: FilterRule): RoaringBitmap32 {
-		// Geo-proximity acceleration: resolve the passing indices via the shared R-tree instead
-		// of a per-item haversine scan. Gated on a positive radius so this stays bit-for-bit
-		// identical to `GeoProximityRule.action` — which includes an item sitting *exactly* on
-		// the center at radius 0 (distance 0 <= 0), a case `SpatialIndex.queryRadius` returns
-		// empty for. At radius <= 0 (and when the R-tree is off) we fall through to the scan.
-		if (rule instanceof GeoProximityRule && this._spatialMode !== 'off' && rule.config.radiusKm > 0) {
-			return this._buildGeoBitmap(rule);
-		}
-		if ((rule instanceof TextSearchRule || rule instanceof FuzzySearchRule) && this._shouldUseTextIndex()) {
-			const textBitmap = this._buildTextBitmap(rule);
+		// An index answers exactly what the scan below would, when one can (`RuleIndexes`).
+		const indexed = this._indexes.bitmapFor(rule);
 
-			if (textBitmap !== null) {
-				return textBitmap;
-			}
-			// Plan said bypass — fall through to the per-item predicate scan below.
+		if (indexed !== null) {
+			return indexed;
 		}
 		// Indexed by slot; prepared over the source data, which holds the same items (`SourceSlots`).
 		const items = this._store.slots.items;
@@ -495,84 +493,4 @@ export class BitmapIndex<T> {
 		return bitmap;
 	}
 	// #endregion docs:bitmap-lazy-build
-
-	/**
-	 * Build a geo rule's bitmap from its R-tree candidate set. `queryRadius` already does the
-	 * exact haversine refinement, so its returned indices ARE the passing set — no re-check.
-	 */
-	private _buildGeoBitmap(rule: GeoProximityRule): RoaringBitmap32 {
-		const bitmap = createRoaringBitmap();
-		const indices = this._getSpatialIndexFor(rule).queryRadius(rule.config.center, rule.config.radiusKm);
-
-		for (const idx of indices) {
-			bitmap.add(idx);
-		}
-
-		return bitmap;
-	}
-
-	/**
-	 * Get (lazily building) the `SpatialIndex` for a geo rule's coordinate source. Keyed by the
-	 * rule's `field` extractor so every geo rule reading the same field shares one tree; the
-	 * representative rule's `extractCoords` supplies the `getLatLng` (pure over `field`, so any
-	 * same-field rule yields identical coordinates).
-	 */
-	private _getSpatialIndexFor(rule: GeoProximityRule): SpatialIndex<T> {
-		let index = this._spatialIndexes.get(rule.field);
-
-		if (index === undefined) {
-			index = new SpatialIndex<T>(this._store, (item) => rule.extractCoords(item));
-			this._spatialIndexes.set(rule.field, index);
-		}
-
-		return index;
-	}
-
-	/**
-	 * Build a text rule's bitmap via the inverted index when the compiled plan allows it, else
-	 * return `null` so the caller falls back to the per-item predicate scan.
-	 *
-	 * - **authoritative** (`allWords`) — the AND of word postings IS the exact passing set.
-	 * - **candidate** (fuzzy) — the trigram pre-filter is a superset of the Fuse matches; prepare
-	 *   the rule over the survivors (one Fuse search across them) and confirm each with its exact
-	 *   `action` (the sound bound guarantees nothing real was pruned, so the confirmed set is exact).
-	 * - **bypass** — `null`.
-	 */
-	private _buildTextBitmap(rule: FuzzySearchRule | TextSearchRule): RoaringBitmap32 | null {
-		const plan = compileTextPlan(rule);
-
-		if (plan.strategy === 'bypass') {
-			return null;
-		}
-		const index = this._textIndexes.get(this._store, rule, plan.strategy === 'authoritative' ? plan.fold : DEFAULT_TEXT_FOLD);
-
-		if (plan.strategy === 'authoritative') {
-			return index.queryAllWords(plan.queryWords);
-		}
-		// Candidate: trigram pre-filter → one exact Fuse search over the survivors (slots, like the postings).
-		const items = this._store.slots.items;
-		const candidates = index.queryFuzzyCandidates(plan.patternTrigrams, plan.minSharedTrigrams);
-		const bitmap = createRoaringBitmap();
-
-		for (const idx of confirmFuzzyCandidates(rule, items, candidates)) {
-			bitmap.add(idx);
-		}
-
-		return bitmap;
-	}
-
-	/**
-	 * Whether the inverted text index should serve text-rule bitmaps now: forced `'on'`, or `'auto'`
-	 * at or above {@link TEXT_INDEX_AUTO_THRESHOLD}. `'off'` short-circuits to `false`.
-	 */
-	private _shouldUseTextIndex(): boolean {
-		if (this._textMode === 'off') {
-			return false;
-		}
-		if (this._textMode === 'on') {
-			return true;
-		}
-
-		return this._store.sourceData.value.length >= TEXT_INDEX_AUTO_THRESHOLD;
-	}
 }

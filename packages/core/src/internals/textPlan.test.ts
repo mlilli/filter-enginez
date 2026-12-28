@@ -51,10 +51,40 @@ describe('compileTextPlan — TextSearchRule', () => {
 		);
 	});
 
-	it('bypasses non-allWords modes (substring is faster via String.includes)', () => {
-		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'substring', query: 'oak' })).strategy).toBe(
-			'bypass',
-		);
+	it('plans a confirm for every other mode: the distinct trigrams of the folded query, with its fold', () => {
+		for (const mode of ['endsWith', 'exact', 'startsWith', 'substring'] as const) {
+			expect(compileTextPlan(new TextSearchRule('desc', { mode, query: 'Oak oak' }))).toEqual({
+				fold: { caseSensitive: false, diacritics: 'match', locale: undefined },
+				mode,
+				needle: 'oak oak',
+				strategy: 'confirm',
+				trigrams: ['oak', 'ak ', 'k o', ' oa'],
+			});
+		}
+		expect(compileTextPlan(new TextSearchRule('desc', { diacritics: 'ignore', mode: 'substring', query: 'Café' }))).toEqual({
+			fold: { caseSensitive: false, diacritics: 'ignore', locale: undefined },
+			mode: 'substring',
+			needle: 'cafe',
+			strategy: 'confirm',
+			trigrams: ['caf', 'afe'],
+		});
+	});
+
+	it('plans a tokenized confirm from each token, a token of fewer than three characters adding none', () => {
+		expect(compileTextPlan(new TextSearchRule('desc', { caseSensitive: true, mode: 'tokenized', query: ' Oak  of  plum ' })))
+			.toEqual({
+				fold: { caseSensitive: true, diacritics: 'match', locale: undefined },
+				mode: 'tokenized',
+				needle: ' Oak  of  plum ',
+				strategy: 'confirm',
+				trigrams: ['Oak', 'plu', 'lum'],
+			});
+	});
+
+	it('bypasses a query holding no trigram: short, or only short tokens', () => {
+		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'substring', query: 'oa' })).strategy).toBe('bypass');
+		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'tokenized', query: 'of an  ok' })).strategy).toBe('bypass');
+		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'exact', query: '' })).strategy).toBe('bypass');
 	});
 });
 
