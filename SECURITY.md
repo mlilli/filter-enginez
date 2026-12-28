@@ -73,7 +73,7 @@ which predates the fix. To take the fix without waiting:
 
 ## Accepted advisories
 
-A small set of advisories are deliberately suppressed from `pnpm audit` via `auditConfig.ignoreGhsas` in
+A small set of advisories are deliberately suppressed from `pnpm audit` via `audit.ignore` in
 [`pnpm-workspace.yaml`](./pnpm-workspace.yaml). Each sits on a development or build-tooling path; none is reachable from
 the runtime code of a published package. Last reviewed 2026-12-26.
 

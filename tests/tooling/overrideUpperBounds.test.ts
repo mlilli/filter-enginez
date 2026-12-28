@@ -40,7 +40,7 @@
  * `pnpm lint:markdown`, not for a regex. What it guarantees is that crossing a major becomes a
  * decision somebody makes, rather than something that happens.
  *
- * 🟢 This is the `ignoreGhsas` lesson applied one block up in the same file: a rule that lives only in
+ * 🟢 This is the `audit.ignore` lesson applied one block up in the same file: a rule that lives only in
  * a comment generates wrong entries, and the entries then look like evidence for the rule.
  *
  * @packageDocumentation
@@ -289,6 +289,84 @@ function resolvedVersions(name: string): readonly string[] {
 	);
 }
 
+/** One parsed `parent>peer:peer` entry of the `overrides` map. */
+interface PeerOverrideEntry {
+	/** The override's key, verbatim. */
+	readonly key: string;
+	/** The package whose declared peer range is replaced, with any version selector stripped. */
+	readonly parent: string;
+	/** The peer whose range is replaced. */
+	readonly peer: string;
+	/** The replacement range, usually a `||` union. */
+	readonly range: string;
+}
+
+/**
+ * The `parent>peer:peer` entries, which {@link overrideEntries} leaves out.
+ *
+ * @remarks
+ * They need their own reading and their own cases. A `:peer` override pins no package: it replaces the
+ * range one parent DECLARES for a peer, so there is no copy "below the cap" to look for, and its range is
+ * a union that a single ceiling cannot describe. {@link overrideEntries}' key pattern stops at the colon
+ * in `:peer`, so without this function these entries would be read by nothing.
+ *
+ * @returns Every peer entry, in file order.
+ */
+function peerOverrideEntries(): readonly PeerOverrideEntry[] {
+	const source = readFileSync(resolve(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+	const block = /^overrides:\n(?<body>(?:[ \t]+.*\n?)+)/mu.exec(source);
+	const pattern = /^\s+'(?<parent>@?[^@'>]+)(?:@[^'>]+)?>(?<peer>[^':]+):peer'\s*:\s*'(?<range>[^']+)'/u;
+
+	return (block?.groups?.['body'] ?? '')
+		.split('\n')
+		.map((line) => pattern.exec(line))
+		.filter((match): match is RegExpExecArray => match?.groups !== undefined)
+		.map((match) => {
+			const parent = match.groups?.['parent'] ?? '';
+			const peer = match.groups?.['peer'] ?? '';
+
+			return {
+				key: /'(?<key>[^']+)'/u.exec(match[0])?.groups?.['key'] ?? '',
+				parent,
+				peer,
+				range: match.groups?.['range'] ?? '',
+			};
+		});
+}
+
+/**
+ * Every range `pnpm-lock.yaml` records for `peer` in the `peerDependencies` of `parent`.
+ *
+ * @remarks
+ * The lockfile records declared peer ranges AFTER overrides, so this is where a `:peer` entry shows
+ * whether it took effect. One range per resolved version of the parent.
+ *
+ * @param parent - The declaring package.
+ * @param peer - The peer it declares.
+ * @returns The recorded ranges, in lockfile order.
+ */
+function recordedPeerRanges(parent: string, peer: string): readonly string[] {
+	const entryPattern = new RegExp(`^ {2}'?${escapeForRegExp(parent)}@\\d[^\\n(]*:\\n(?<body>(?: {4}.*\\n)+)`, 'gmu');
+	const rangePattern = new RegExp(`^ {4}peerDependencies:\\n(?: {6}.*\\n)*? {6}'?${escapeForRegExp(peer)}'?: (?<range>.+)$`, 'mu');
+
+	return [...LOCKFILE.matchAll(entryPattern)]
+		.map((match) => rangePattern.exec(match.groups?.['body'] ?? '')?.groups?.['range'])
+		.filter((range): range is string => range !== undefined)
+		.map((range) => range.replace(/^'(?<inner>.*)'$/u, '$<inner>'));
+}
+
+/**
+ * Does every arm of a `||` union carry an upper bound?
+ *
+ * @param range - A replacement peer range.
+ * @returns `true` when no arm is open-ended. An exact pre-release counts as the exact pin it is.
+ */
+function isBoundedUnion(range: string): boolean {
+	return range
+		.split('||')
+		.every((arm) => exclusiveCeiling(arm.trim().replace(/^(?<release>\d+\.\d+\.\d+)-[\w.]+$/u, '$<release>')) !== undefined);
+}
+
 describe('pnpm overrides — bounded, live, and resolving below their caps', () => {
 	const entries = overrideEntries();
 
@@ -479,5 +557,46 @@ describe('pnpm overrides — bounded, live, and resolving below their caps', () 
 				'6.0.10',
 			);
 		});
+	});
+});
+
+describe('pnpm overrides — the `:peer` entries', () => {
+	const peers = peerOverrideEntries();
+
+	it('reads every `:peer` line of the file, so the cases below have subjects', () => {
+		// Counted by a looser pattern than the parser's: a key the parser cannot read would otherwise be
+		// checked by nothing, here or above.
+		const source = readFileSync(resolve(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+		const lines = [...source.matchAll(/^ .*:peer['"]?\s*:/gmu)];
+
+		expect(peers.length, 'no `:peer` overrides parsed — have they moved?').toBeGreaterThan(0);
+		expect(peers.length, 'a `:peer` override is written in a form this guard does not read').toBe(lines.length);
+	});
+
+	it.each(peers.map((entry) => [entry.key, entry.range] as const))('%s: %s — every arm carries an upper bound', (key, range) => {
+		expect(isBoundedUnion(range), `override '${key}: ${range}' has an open-ended arm; cap it`).toBe(true);
+	});
+
+	it.each(peers.map((entry) => [entry.key, entry.parent, entry.peer, entry.range] as const))(
+		'%s — is the range the lockfile records for that parent',
+		(key, parent, peer, range) => {
+			// The dead-override case for a peer entry. A parent that left the tree, or moved past the version
+			// the key names, declares its own range again and this entry changes nothing.
+			expect(
+				recordedPeerRanges(parent, peer),
+				`override '${key}' is not in effect: no ${parent} in pnpm-lock.yaml records '${range}' for ${peer}. Retire the `
+				+ 'entry if `pnpm peers check` passes without it, or name the version now installed.',
+			).toContain(range);
+		},
+	);
+
+	it.each([
+		['^18.0.0 || ^19.0.0', true],
+		['^1.7.1 || 2.0.0-alpha.6', true],
+		['>=18', false],
+		['^18.0.0 || >=19.0.0', false],
+		['*', false],
+	] as const)('the union detector reads %s as bounded: %s', (range, expected) => {
+		expect(isBoundedUnion(range)).toBe(expected);
 	});
 });

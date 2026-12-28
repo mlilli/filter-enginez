@@ -38,7 +38,7 @@ browser live in filter-enginez-examples. -->
       a consumer will, which makes it the one that sees the import mismatch above.
 - [ ] **If this is a user-visible change to a published package**, it carries a changeset (`pnpm changeset`). The
       release workflow versions and publishes from changesets alone, so a change without one ships in no release.
-- [ ] **If this added an `auditConfig.ignoreGhsas` entry**, it has a machine-checkable premise in
+- [ ] **If this added an `audit.ignore` entry**, it has a machine-checkable premise in
       `scripts/recheck-accepted-advisories.mjs`. An acceptance with no premise that can expire is a claim that stops
       being checked the day it stops being true.
 - [ ] **If this added a guard**, it was run against a deliberately broken tree and observed to FAIL. A check that does

@@ -157,19 +157,19 @@ minimumReleaseAge: 10080
 # The floor is 15.0.3, the release that fixes GHSA-gfr2-rv44-r23c and GHSA-vfgh-jcmw-g37q (quadratic-time parsing of
 # multi-line link reference definitions and of inline HTML).
 #
+# ── The `:peer` entries ─────────────────────────────────────────────────────────────────────────────
+#
 # pnpm applies an override to peer ranges too: the `react@>=19` selector below rewrites the testing
-# library's and react-router 7's `^18 || ^19` React peers to `^19.2.7`, and would then report
-# `compat/react18`'s deliberate React 18 as an unmet peer on every install. These rules say React 18.3.1
-# satisfies those two parents' peers, which is what their own manifests say; the resolution itself is
-# unchanged (the lockfile gives `compat/react18` instances whose peers are React 18).
-peerDependencyRules:
-  allowedVersions:
-    '@testing-library/react>react': '18.3.1'
-    '@testing-library/react>react-dom': '18.3.1'
-    'react-router@7>react': '18.3.1'
-    'react-router@7>react-dom': '18.3.1'
-
+# library's (`^18.0.0 || ^19.0.0`) and react-router 7's (`>=18`) React peers to `^19.2.7`, and would then
+# report `compat/react18`'s deliberate React 18 as an unmet peer on every install. The four `:peer` entries
+# keep React 18 and 19 in those two parents' ranges (an override that names a parent beats one that does
+# not). The resolution itself is unchanged: `compat/react18` gets React 18 and every other package React 19.
+# They are overrides because pnpm 13 does not read `peerDependencyRules`.
 overrides:
+  '@testing-library/react>react:peer': '^18.0.0 || ^19.0.0'
+  '@testing-library/react>react-dom:peer': '^18.0.0 || ^19.0.0'
+  'react-router@7>react:peer': '^18.0.0 || ^19.0.0'
+  'react-router@7>react-dom:peer': '^18.0.0 || ^19.0.0'
   'react@>=19': '^19.2.7'
   'react-dom@>=19': '^19.2.7'
   esbuild: '>=0.28.2 <0.29.0'
@@ -180,7 +180,7 @@ overrides:
   'brace-expansion@^5.0.0': '>=5.0.8 <6.0.0'
 
 # ─── Accepted / false-positive advisories (kept out of `pnpm audit` noise) ─────────────────────────
-# `auditConfig.ignoreGhsas` (pnpm 11 reads it from this file, not from package.json's `pnpm` field)
+# `audit.ignore` (pnpm reads it from this file, not from package.json's `pnpm` field)
 # suppresses the specific GHSA IDs below from `pnpm audit`. Each is individually justified; a NEW
 # advisory on any of these packages still surfaces. Reviewed 2026-11-05. See SECURITY.md → "Accepted
 # advisories".
@@ -249,8 +249,8 @@ overrides:
 #     `@manypkg/get-packages@1 > read-yaml-file > js-yaml@3 > argparse@1`. `@changesets/cli` 3 depends on
 #     `@manypkg/get-packages@3`, which has no such chain, and this lockfile resolves no `sprintf-js`, so an ignore
 #     would suppress NOTHING.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     - GHSA-238p-pmpm-9mq7
     - GHSA-g3hv-75wg-m249
     - GHSA-c859-jr93-m5j4

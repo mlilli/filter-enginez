@@ -7244,8 +7244,8 @@ are React 18. Two checks run against it:
 Two React 19 forms are avoided for this: the provider renders as `<Context.Provider>`, and `url-state-router` reads its
 router contexts with `useContext` rather than `use` (each site carries the `@eslint-react` disable that says why). A
 test that suspends throws its pending promise, the protocol both React lines follow. The workspace's `react@>=19`
-overrides dedupe React 19 without reaching `compat/react18`'s exact 18.3.1, and `peerDependencyRules` accepts that React
-18 for the testing library and react-router 7, whose peer ranges the override would otherwise rewrite. Dependabot
+overrides dedupe React 19 without reaching `compat/react18`'s exact 18.3.1, and `:peer` overrides keep both React lines
+in the peer ranges of the testing library and react-router 7, which that override would otherwise rewrite. Dependabot
 excludes `compat/**`, so those pins move only by hand.
 
 One consequence of a second React in the workspace: pnpm's hidden hoist (`node_modules/.pnpm/node_modules`) can hold

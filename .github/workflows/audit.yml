@@ -2,7 +2,7 @@
 # Weekly audit: new advisories against the lockfile, and the premises of the accepted ones.
 #
 # `pnpm audit` fails on any advisory that matches a resolved version and that
-# `auditConfig.ignoreGhsas` in pnpm-workspace.yaml does not accept.
+# `audit.ignore` in pnpm-workspace.yaml does not accept.
 # `scripts/recheck-accepted-advisories.mjs` fails when the premise of an accepted advisory stops
 # holding: a fix is published, a dependent moves to the patched major, or a new caller appears.
 #

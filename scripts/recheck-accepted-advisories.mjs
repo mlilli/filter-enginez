@@ -9,7 +9,7 @@
  *
  * ## Why this exists
  *
- * `auditConfig.ignoreGhsas` makes `pnpm audit` print "All found vulnerabilities were already reviewed
+ * `audit.ignore` makes `pnpm audit` print "All found vulnerabilities were already reviewed
  * and decided to be ignored". That is the right outcome for advisories that genuinely cannot be
  * fixed today — but it has a sharp edge, and the question that exposes it is why a **high** is being
  * hidden at all:
@@ -305,7 +305,7 @@ function minimatchDetail(status, patchedIn) {
  * The accepted advisories and the PRECONDITION each acceptance rests on.
  *
  * @remarks
- * ⚠ This list is held to `auditConfig.ignoreGhsas` and to `SECURITY.md`'s table by
+ * ⚠ This list is held to `audit.ignore` and to `SECURITY.md`'s table by
  * `tests/tooling/acceptedAdvisoryParity.test.ts` — all three must name the same GHSA set. Adding a
  * suppression without a precondition here fails that guard, which is the point: an acceptance with no
  * stated, checkable premise is the shape that rots.
@@ -416,7 +416,7 @@ console.log('');
 if (expired > 0) {
 	console.error(
 		`✗ ${String(expired)} of ${String(ACCEPTED.length)} acceptance(s) no longer hold. Retire them from\n`
-		+ '  `auditConfig.ignoreGhsas` in pnpm-workspace.yaml and from SECURITY.md, then re-run `pnpm audit`.',
+		+ '  `audit.ignore` in pnpm-workspace.yaml and from SECURITY.md, then re-run `pnpm audit`.',
 	);
 	process.exit(1);
 }

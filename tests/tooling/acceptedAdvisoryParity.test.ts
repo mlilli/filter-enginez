@@ -5,7 +5,7 @@
  * @remarks
  * ## Why this pair drifts
  *
- * `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` is the machine half: a list of GHSA IDs that
+ * `audit.ignore` in `pnpm-workspace.yaml` is the machine half: a list of GHSA IDs that
  * `pnpm audit` stops reporting. `SECURITY.md`'s "Accepted advisories" table is the human half: why
  * each one is acceptable, and what event should trigger a re-review. **Only the machine half has any
  * effect**, so the human half is free to rot — and an accepted advisory whose reasoning nobody can
@@ -70,7 +70,7 @@ const ONE_GHSA = new RegExp(GHSA_PATTERN_SOURCE, 'u');
  * The GHSA IDs `pnpm audit` is told to suppress.
  *
  * @remarks
- * Read from the `ignoreGhsas` block by text rather than by parsing the YAML, because
+ * Read from the `audit.ignore` list by text rather than by parsing the YAML, because
  * `pnpm-workspace.yaml` is 200 lines of load-bearing prose around a handful of settings and the
  * surrounding comments mention retired IDs on purpose. Scoping to the block is what keeps a
  * *comment* about a retired advisory from reading as an active suppression — the same
@@ -80,9 +80,9 @@ const ONE_GHSA = new RegExp(GHSA_PATTERN_SOURCE, 'u');
  */
 function suppressedIds(): readonly string[] {
 	const source = readFileSync(resolve(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
-	const block = /^auditConfig:\n(?<body>(?:[ \t]+.*\n?)+)/mu.exec(source);
+	const block = /^audit:\n {2}ignore:\n(?<body>(?: {4}.*\n?)+)/mu.exec(source);
 
-	expect(block?.groups?.['body'], 'auditConfig block not found in pnpm-workspace.yaml').toBeDefined();
+	expect(block?.groups?.['body'], 'audit.ignore list not found in pnpm-workspace.yaml').toBeDefined();
 
 	return [...(block?.groups?.['body'] ?? '').matchAll(ALL_GHSA)].map((match) => match[0]);
 }
@@ -92,7 +92,7 @@ function suppressedIds(): readonly string[] {
  *
  * @remarks
  * The third place a suppression has to appear, and the one that makes an acceptance falsifiable rather
- * than merely explained. `ignoreGhsas` is what pnpm obeys, `SECURITY.md` is the human reasoning, and
+ * than merely explained. `audit.ignore` is what pnpm obeys, `SECURITY.md` is the human reasoning, and
  * the script holds the machine-checkable premise — "no minimatch dependent has an installable release on 11", "no math extension is
  * enabled" — so the day a premise expires, something exits non-zero.
  *
@@ -137,9 +137,9 @@ describe('accepted advisories — all three records agree', () => {
 
 	it('found entries in all three places, so the comparison has subjects', () => {
 		// Vacuity guard. Empty lists are equal to each other, so the cases below pass loudest when they
-		// are measuring nothing — a renamed heading, a reformatted table, a moved `auditConfig` block,
+		// are measuring nothing — a renamed heading, a reformatted table, a moved `audit` block,
 		// a restructured `ACCEPTED` array.
-		expect(suppressed.length, 'no suppressed GHSA IDs parsed — has auditConfig moved?').toBeGreaterThan(0);
+		expect(suppressed.length, 'no suppressed GHSA IDs parsed — has audit.ignore moved?').toBeGreaterThan(0);
 		expect(justified.length, 'no justified GHSA rows parsed — has the table moved?').toBeGreaterThan(0);
 		expect(rechecked.length, 'no rechecked GHSA IDs parsed — has the ACCEPTED table moved?').toBeGreaterThan(0);
 	});
@@ -182,7 +182,7 @@ describe('accepted advisories — all three records agree', () => {
 	it('lists each advisory once', () => {
 		// A duplicate is harmless to pnpm and corrosive to the record: two rows can disagree, and the
 		// reviewer has no way to know which one was updated.
-		expect(new Set(suppressed).size, 'duplicate GHSA in ignoreGhsas').toBe(suppressed.length);
+		expect(new Set(suppressed).size, 'duplicate GHSA in audit.ignore').toBe(suppressed.length);
 		expect(new Set(justified).size, 'duplicate GHSA row in SECURITY.md').toBe(justified.length);
 		expect(new Set(rechecked).size, 'duplicate GHSA in the ACCEPTED table').toBe(rechecked.length);
 	});
