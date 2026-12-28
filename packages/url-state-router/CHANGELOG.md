@@ -1,5 +1,12 @@
 # @filter-enginez/url-state-router
 
+## 0.0.11
+
+### Patch Changes
+
+- Updated dependencies [b2fc3b8]
+  - @filter-enginez/core@0.4.0
+
 ## 0.0.10
 
 ### Patch Changes

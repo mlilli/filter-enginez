@@ -1,5 +1,13 @@
 # @filter-enginez/react-rxjs
 
+## 0.0.10
+
+### Patch Changes
+
+- Updated dependencies [b2fc3b8]
+  - @filter-enginez/core@0.4.0
+  - @filter-enginez/reactive-rxjs@0.0.9
+
 ## 0.0.9
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @filter-enginez/worker-bridge
 
+## 0.0.8
+
+### Patch Changes
+
+- Updated dependencies [b2fc3b8]
+  - @filter-enginez/core@0.4.0
+
 ## 0.0.7
 
 ### Patch Changes
