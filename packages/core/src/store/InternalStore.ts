@@ -144,8 +144,12 @@ export class InternalStore<T> {
 	 */
 	readonly slots: SourceSlots<T>;
 
-	/** How an item is identified across `applySourceChanges` calls, when the engine was given one. */
-	readonly itemKey: ((item: T) => ItemKey) | undefined;
+	/**
+	 * How an item is identified across `applySourceChanges` calls, when the engine was given one. Declared
+	 * with method syntax, which `strictFunctionTypes` leaves bivariant: as a function property it would stop a
+	 * `FilterEngine<Book>` from being passed where a `FilterEngine<unknown>` is accepted.
+	 */
+	readonly itemKey: { of(item: T): ItemKey }['of'] | undefined;
 
 	/** The installed accelerator, or `null` for predicate-only evaluation. */
 	private _resultsAccelerator: ResultsAccelerator | null = null;
