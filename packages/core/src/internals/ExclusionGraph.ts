@@ -147,13 +147,11 @@ export class ExclusionGraph<T> {
 		// bitmap on the fly and check pairwise empty-intersection against each other active rule.
 		const candidateBitmap = this._bitmapIndex.buildEphemeralBitmap(candidateRule);
 
-		for (const activeId of otherRuleIds) {
-			if (candidateBitmap.andCardinality(this._bitmapIndex.getBitmap(activeId)) === 0) {
-				return true;
-			}
-		}
+		const isDisjoint = otherRuleIds.some((id) => candidateBitmap.andCardinality(this._bitmapIndex.getBitmap(id)) === 0);
 
-		return false;
+		candidateBitmap.dispose();
+
+		return isDisjoint;
 	}
 
 	/**

@@ -57,9 +57,9 @@ export function takeFrom<K>(map: Map<K, RoaringBitmap32>, key: K, slot: number):
 }
 
 /**
- * Free every posting of a map its index is about to replace or drop.
+ * Free every bitmap of a map its index is about to replace or drop.
  *
- * @param map - The postings, not to be used again
+ * @param map - The postings, or the rules' bitmaps, not to be used again
  */
 export function freePostings(map: ReadonlyMap<unknown, RoaringBitmap32> | undefined): void {
 	map?.forEach((posting) => posting.dispose());

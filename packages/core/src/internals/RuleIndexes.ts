@@ -14,7 +14,8 @@
  *   - **geo** — the R-tree's exact radius query, for a positive radius (an item exactly on the center at
  *     radius 0 is the scan's).
  *   - **text** — `compileTextPlan`: word postings for `'allWords'`; trigram postings narrowed to a
- *     superset, confirmed item by item, for fuzzy search and, with `textIndex: 'on'`, the other modes.
+ *     superset, confirmed item by item, for fuzzy search; and, with `textIndex: 'on'`, gram postings for the
+ *     other modes, confirmed only when the grams do not settle the match.
  *   - **field** — `fieldBitmapOf`: value postings and values in order, in `'auto'` from the second time a
  *     field is asked about ({@link RuleIndexes._fieldEngages}).
  *
@@ -217,10 +218,10 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 	 * A text rule's bitmap via the inverted index when the compiled plan allows it, else `null`.
 	 *
 	 * - **authoritative** (`allWords`) — the AND of word postings IS the exact passing set.
-	 * - **confirm** (the substring family) — the AND of the query's trigram postings, each survivor kept
-	 *   only when its folded text, kept by the index, matches the folded query as the rule's `action`
-	 *   matches it (`matchesFoldedText`). Only with `textIndex: 'on'`: the first such search builds the
-	 *   trigram postings, which over long text costs many scans.
+	 * - **confirm** (the substring family) — the AND of the query's gram postings: the passing set itself
+	 *   when the plan is exact, else each survivor kept only when its folded text, kept by the index,
+	 *   matches the folded query as the rule's `action` matches it (`matchesFoldedText`). Only with
+	 *   `textIndex: 'on'`: the first such search builds the postings, which over long text costs many scans.
 	 * - **candidate** (fuzzy) — the trigram pre-filter is a superset of the Fuse matches; the rule is
 	 *   prepared over the survivors (one Fuse search across them) and each confirmed with its `action`.
 	 * - **bypass** — `null`.
@@ -242,14 +243,18 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 			return index.queryAllWords(plan.queryWords);
 		}
 		if (plan.strategy === 'confirm') {
+			const candidates = index.queryEveryGram(plan.grams);
+
+			if (plan.isExact) {
+				return candidates;
+			}
 			const passing = createRoaringBitmap();
 			const texts = index.foldedTexts();
-			const candidates = index.queryEveryTrigram(plan.trigrams);
 			const slots = candidates.toArray();
 
 			candidates.dispose();
 			for (const slot of slots) {
-				// A candidate holds trigrams, so its slot holds text; matched as the rule's `action` matches it.
+				// A candidate holds a gram, so its slot holds text; matched as the rule's `action` matches it.
 				if (matchesFoldedText(texts[slot] as string, plan.needle, plan.mode)) {
 					passing.add(slot);
 				}

@@ -1,16 +1,16 @@
 /**
- * Tests for the shared text tokenizers (`extractWords`, `extractTrigrams`, `distinctTrigrams`).
+ * Tests for the shared text tokenizers (`extractWords`, `distinctGrams`, `distinctTrigrams`).
  *
  * @remarks
  * Covers word splitting (whitespace + punctuation, hyphens, Unicode retention, the no-word `?? []`
- * fallback, case preservation) and the trigram helpers (the sliding window with no padding, the
- * short-string boundary that yields no trigrams, cross-word trigrams spanning spaces, and the
- * distinct-set form).
+ * fallback, case preservation) and the gram helpers (the sliding window with no padding, the
+ * short-string boundary that yields no grams, grams spanning the space between words, and each gram
+ * once).
  */
 
 import { describe, expect, it } from 'vitest';
 
-import { coerceStringField, distinctTrigrams, extractTrigrams, extractWords } from './textTokens.js';
+import { coerceStringField, distinctGrams, distinctTrigrams, extractWords } from './textTokens.js';
 
 describe('extractWords', () => {
 	it('splits on whitespace and punctuation into maximal alphanumeric runs', () => {
@@ -41,24 +41,29 @@ describe('extractWords', () => {
 	});
 });
 
-describe('extractTrigrams', () => {
-	it('produces the overlapping sliding-window trigrams with no padding', () => {
-		expect(extractTrigrams('oaken')).toEqual(['oak', 'ake', 'ken']);
+describe('distinctGrams', () => {
+	it('slides a window of the length over the text, with no padding', () => {
+		expect([...distinctGrams('oaken', 3)]).toEqual(['oak', 'ake', 'ken']);
+		expect([...distinctGrams('oaken', 2)]).toEqual(['oa', 'ak', 'ke', 'en']);
+		expect([...distinctGrams('oaken', 1)]).toEqual(['o', 'a', 'k', 'e', 'n']);
 	});
 
-	it('includes cross-word trigrams spanning the separating space', () => {
-		// The space is part of the window — 'k l' and ' le' are legitimate spanning trigrams.
-		expect(extractTrigrams('oak leather')).toContain('k l');
-		expect(extractTrigrams('oak leather')).toContain(' le');
+	it('spans the space between words', () => {
+		expect([...distinctGrams('ok le', 3)]).toEqual(['ok ', 'k l', ' le']);
 	});
 
-	it('returns an empty array for strings shorter than 3 characters', () => {
-		expect(extractTrigrams('ok')).toEqual([]);
-		expect(extractTrigrams('')).toEqual([]);
+	it('gives a repeated gram once, where it first appears', () => {
+		expect([...distinctGrams('banana', 2)]).toEqual(['ba', 'an', 'na']);
 	});
 
-	it('keeps duplicate trigrams (order preserved)', () => {
-		expect(extractTrigrams('aaaa')).toEqual(['aaa', 'aaa']);
+	it('gives none for a text shorter than the length', () => {
+		expect(distinctGrams('ok', 3).size).toBe(0);
+		expect(distinctGrams('', 1).size).toBe(0);
+	});
+
+	it('counts characters as String.includes compares them: a pair of surrogates is two', () => {
+		expect([...distinctGrams('😀', 2)]).toEqual(['😀']);
+		expect(distinctGrams('😀', 1).size).toBe(2);
 	});
 });
 

@@ -91,16 +91,17 @@ export interface AccelerationOptions {
 	 */
 	readonly spatialIndex?: 'auto' | 'off';
 	/**
-	 * Inverted text index (word + character-trigram postings) for `TextSearchRule` and
+	 * Inverted text index (word and character-gram postings) for `TextSearchRule` and
 	 * `FuzzySearchRule`. `'auto'` (default) engages the index for an applicable text rule
 	 * only once the source data is large enough to repay the posting-build cost (a measured floor);
 	 * `'on'` forces it regardless of size (for known repeated-query workloads on smaller data);
 	 * `'off'` evaluates those rules by the per-item predicate. When engaged it serves `'allWords'`
 	 * authoritatively (an exact AND of word postings) and prunes fuzzy candidates via the sound
 	 * trigram bound before the exact Fuse confirm. The other modes (`'tokenized'`, `'substring'` and
-	 * the rest) use it only with `'on'`: they narrow to the items holding every trigram of the query,
-	 * each confirmed by the rule, but the first search builds the postings, which over long text costs
-	 * many scans, and so does the first after each `setSourceData`.
+	 * the rest) use it only with `'on'`: a query of one to three characters is answered from its own
+	 * posting, and a longer one narrows to the items holding every trigram of it, each confirmed by the
+	 * rule. The first search of each length (one, two, or three and more) builds the postings it reads,
+	 * which over long text costs many scans, and so does the first after each `setSourceData`.
 	 */
 	readonly textIndex?: 'auto' | 'off' | 'on';
 }

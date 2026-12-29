@@ -37,10 +37,12 @@ export type SpatialIndexMode = 'auto' | 'off';
  *   items (below that a single predicate scan is sub-millisecond and the posting-build overhead
  *   isn't repaid — see the constant). When engaged, serve `'allWords'` from word postings
  *   (authoritative) and pre-filter fuzzy candidates from trigram postings before the Fuse confirm.
- *   The other text modes scan: a substring scan is fast, and the first indexed search would pay for
- *   the trigram postings, which over long text costs many scans.
+ *   The other text modes scan: a substring scan is fast, and the first indexed search of each length
+ *   would pay for its postings, which over long text costs many scans.
  * - `'on'` — always engage the index regardless of size (skips the floor), and also narrow the other
- *   text modes to the items holding every trigram of the query before the rule's own confirm.
+ *   text modes to the items holding every gram of the query (its runs of three characters, or the
+ *   whole of a shorter one) before the rule's own confirm, which a query of up to three characters
+ *   skips in `'substring'` mode.
  * - `'off'` — build those rules' bitmaps by the per-item predicate scan (no inverted index).
  *
  * Only affects the bitmap-build path; inert when `acceleration.bitmap: 'off'`.

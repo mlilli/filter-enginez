@@ -262,14 +262,14 @@ export class SourceSlots<T> {
 	/**
 	 * Turn passing slots, ascending, into positions in the source data, ascending.
 	 *
-	 * @param slots - Slots that hold items
-	 * @returns Their positions
+	 * @param slots - Slots that hold items, in an array the caller hands over
+	 * @returns Their positions: the same array when no slot stands empty, since then each slot is its position
 	 */
-	positionsOf(slots: readonly number[]): Uint32Array {
+	positionsOf(slots: Uint32Array): Uint32Array {
 		const positions = this._positions;
 
 		if (positions === null) {
-			return Uint32Array.from(slots);
+			return slots;
 		}
 		const out = new Uint32Array(slots.length);
 

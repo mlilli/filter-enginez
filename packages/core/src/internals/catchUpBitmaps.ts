@@ -39,6 +39,7 @@ export function catchUpBitmaps<T>(
 
 		/* v8 ignore start -- defensive: a rule's bitmap is dropped whenever the rule is removed or changed */
 		if (rule === undefined) {
+			bitmap.dispose();
 			bitmaps.delete(ruleId);
 			continue;
 		}

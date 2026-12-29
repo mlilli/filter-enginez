@@ -51,40 +51,59 @@ describe('compileTextPlan — TextSearchRule', () => {
 		);
 	});
 
-	it('plans a confirm for every other mode: the distinct trigrams of the folded query, with its fold', () => {
+	it('plans a confirm for every other mode: the distinct grams of the folded query, with its fold', () => {
 		for (const mode of ['endsWith', 'exact', 'startsWith', 'substring'] as const) {
 			expect(compileTextPlan(new TextSearchRule('desc', { mode, query: 'Oak oak' }))).toEqual({
 				fold: { caseSensitive: false, diacritics: 'match', locale: undefined },
+				grams: ['oak', 'ak ', 'k o', ' oa'],
+				isExact: false,
 				mode,
 				needle: 'oak oak',
 				strategy: 'confirm',
-				trigrams: ['oak', 'ak ', 'k o', ' oa'],
 			});
 		}
 		expect(compileTextPlan(new TextSearchRule('desc', { diacritics: 'ignore', mode: 'substring', query: 'Café' }))).toEqual({
 			fold: { caseSensitive: false, diacritics: 'ignore', locale: undefined },
+			grams: ['caf', 'afe'],
+			isExact: false,
 			mode: 'substring',
 			needle: 'cafe',
 			strategy: 'confirm',
-			trigrams: ['caf', 'afe'],
 		});
 	});
 
-	it('plans a tokenized confirm from each token, a token of fewer than three characters adding none', () => {
+	it('plans a tokenized confirm from each token, a token of fewer than three characters adding none beside a longer one', () => {
 		expect(compileTextPlan(new TextSearchRule('desc', { caseSensitive: true, mode: 'tokenized', query: ' Oak  of  plum ' })))
 			.toEqual({
 				fold: { caseSensitive: true, diacritics: 'match', locale: undefined },
+				grams: ['Oak', 'plu', 'lum'],
+				isExact: false,
 				mode: 'tokenized',
 				needle: ' Oak  of  plum ',
 				strategy: 'confirm',
-				trigrams: ['Oak', 'plu', 'lum'],
 			});
 	});
 
-	it('bypasses a query holding no trigram: short, or only short tokens', () => {
-		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'substring', query: 'oa' })).strategy).toBe('bypass');
-		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'tokenized', query: 'of an  ok' })).strategy).toBe('bypass');
+	it.each([
+		['substring', 'O', ['o'], true],
+		['substring', 'Oa', ['oa'], true],
+		['substring', 'Oak', ['oak'], true],
+		['substring', 'k ', ['k '], true],
+		['tokenized', 'of an  K', ['of', 'an', 'k'], true],
+		['tokenized', 'oak plu', ['oak', 'plu'], true],
+		['tokenized', 'oak of', ['oak'], false],
+		['tokenized', 'oaken', ['oak', 'ake', 'ken'], false],
+		['exact', 'oa', ['oa'], false],
+		['startsWith', 'o', ['o'], false],
+		['endsWith', 'oak', ['oak'], false],
+	] as const)('plans %s %j from the grams %j, exact: %s', (mode, query, grams, isExact) => {
+		// Exact only when each piece of the query is a gram, in a mode that matches anywhere in the text.
+		expect(compileTextPlan(new TextSearchRule('desc', { mode, query }))).toMatchObject({ grams, isExact, strategy: 'confirm' });
+	});
+
+	it('bypasses a query with nothing to look for: empty, or tokens of spaces alone', () => {
 		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'exact', query: '' })).strategy).toBe('bypass');
+		expect(compileTextPlan(new TextSearchRule('desc', { mode: 'tokenized', query: '  ' })).strategy).toBe('bypass');
 	});
 });
 

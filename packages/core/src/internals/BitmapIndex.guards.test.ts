@@ -36,7 +36,7 @@ beforeAll(async () => {
 	await initializeBitmapAcceleration();
 });
 
-describe('BitmapIndex.tryComputeResults', () => {
+describe('BitmapIndex.tryComputeResults and tryCountResults', () => {
 	it('answers a conjunction over the source data, equal to the predicate evaluator', () => {
 		const store = makeStore();
 
@@ -45,6 +45,13 @@ describe('BitmapIndex.tryComputeResults', () => {
 		const index = new BitmapIndex(store, 'bitmap');
 
 		expect([...(index.tryComputeResults() ?? [])]).toEqual([0, 2, 4]);
+		expect(index.tryCountResults()).toBe(3);
+	});
+
+	it('counts every item when no rule is active', () => {
+		const store = makeStore();
+
+		expect(new BitmapIndex(store, 'bitmap').tryCountResults()).toBe(store.sourceData.value.length);
 	});
 
 	it('declines in expression mode, for a narrowed working set, and for a disjunctive group', () => {
@@ -69,6 +76,7 @@ describe('BitmapIndex.tryComputeResults', () => {
 
 	it('declines when bitmaps are not engaged', () => {
 		expect(new BitmapIndex(makeStore(), 'predicate').tryComputeResults()).toBeNull();
+		expect(new BitmapIndex(makeStore(), 'predicate').tryCountResults()).toBeNull();
 	});
 });
 

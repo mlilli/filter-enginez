@@ -1,6 +1,6 @@
 /**
  * @remarks
- * What the field indexes and the substring trigram route cost, which no answer shows: the property test
+ * What the field indexes and the substring gram route cost, which no answer shows: the property test
  * (`FilterEngine.fieldIndex.property.test.ts`) holds every answer to the scan's, so it passes just as well
  * when an index is never used. Here each rule's `action` and each field read is counted: an indexed rule
  * asks its predicate only of the items the index cannot place (loose values, text candidates), a field is
@@ -169,7 +169,7 @@ describe('the field indexes answer a value or range rule without asking its pred
 
 	it('reads a text rule from the items holding every trigram of its query, matching their kept folded text', () => {
 		const engine = engineOf(rows);
-		const narrowing = vi.spyOn(TextInvertedIndex.prototype, 'queryEveryTrigram');
+		const narrowing = vi.spyOn(TextInvertedIndex.prototype, 'queryEveryGram');
 		const [search, asked] = counted(new TextSearchRule('text', { mode: 'tokenized', query: 'oak SMO' }));
 
 		engine.addRule('search', search);
@@ -177,6 +177,40 @@ describe('the field indexes answer a value or range rule without asking its pred
 		expect(engine.getResultCount()).toBe(250);
 		expect(narrowing.mock.calls).toEqual([[['oak', 'smo']]]);
 		expect(asked()).toBe(0);
+	});
+
+	it.each(['o', 'OA', 'oak'])('answers a substring search for %j from the postings alone, with no text matched', (query) => {
+		const engine = engineOf(rows);
+		const matching = vi.spyOn(TextInvertedIndex.prototype, 'foldedTexts');
+		const [search, asked] = counted(new TextSearchRule('text', { mode: 'substring', query }));
+
+		engine.addRule('search', search);
+
+		expect(engine.getResultCount()).toBe(rows.filter((row) => row.text.includes(query.toLowerCase())).length);
+		expect(matching).not.toHaveBeenCalled();
+		expect(asked()).toBe(0);
+	});
+
+	it('keeps the short grams current through an in-place change', () => {
+		const engine = new FilterEngine<Row>({
+			acceleration: { bitmap: 'on', textIndex: 'on' },
+			devtools: { enabled: false },
+			itemKey: (row) => row.id,
+			sourceData: rows,
+		});
+		const search = (query: string): number[] => {
+			engine.addRule('search', new TextSearchRule('text', { mode: 'substring', query }));
+
+			return [...engine.getResultIndices()];
+		};
+
+		expect(search('z')).toEqual([]);
+		expect(search('zq')).toEqual([]);
+		engine.applySourceChanges({ remove: [0], upsert: [{ ...(rows[5] as Row), text: 'a ZQ b' }] });
+
+		// Row 0 is gone, so row 5 now stands fourth.
+		expect(search('z')).toEqual([4]);
+		expect(search('zq')).toEqual([4]);
 	});
 });
 
@@ -338,7 +372,7 @@ describe('the field-index modes', () => {
 	});
 });
 
-describe('the substring trigram route engages only when the text index is forced on', () => {
+describe('the substring gram route engages only when the text index is forced on', () => {
 	/**
 	 * How many items a text rule is asked about, by default or with the text index on.
 	 *

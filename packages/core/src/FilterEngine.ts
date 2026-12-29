@@ -131,7 +131,7 @@ export class FilterEngine<T = unknown> {
 		this._exclusionGraphMode = accelerationStack.exclusionGraphMode;
 		// Results come from the bitmap AND whenever it can give the exact answer; the predicate
 		// evaluator otherwise. Same results either way — see `BitmapIndex.tryComputeResults`.
-		this.store.setResultsAccelerator(() => this.bitmapIndex.tryComputeResults());
+		this.store.setResultsAccelerator(this.bitmapIndex);
 		// Connect the Redux DevTools extension and start loading any persisted log BEFORE the
 		// initial config is applied, so the config's actions appear as the first actions after
 		// the extension's initial state.

@@ -16,6 +16,7 @@ import { InSetRule } from '../rules/InSetRule.js';
 import { NumericComparisonRule } from '../rules/NumericComparisonRule.js';
 import { TextSearchRule } from '../rules/TextSearchRule.js';
 import { ValueRule } from '../rules/ValueRule.js';
+import { BitmapIndex } from './BitmapIndex.js';
 import { FieldRangeIndex } from './FieldRangeIndex.js';
 import { FieldValueIndex } from './FieldValueIndex.js';
 import { createRoaringBitmap, initializeBitmapAcceleration } from './roaringInit.js';
@@ -106,22 +107,47 @@ describe('the temporary bitmaps a read makes are freed at once', () => {
 	});
 
 	it('frees a text query\'s candidates once read', () => {
-		const candidates = caught(TextInvertedIndex.prototype, 'queryEveryTrigram');
+		const candidates = caught(TextInvertedIndex.prototype, 'queryEveryGram');
 		const engine = engineOf();
 
-		engine.addRule('text', new TextSearchRule('text', { mode: 'substring', query: 'oak' }));
+		engine.addRule('text', new TextSearchRule('text', { mode: 'substring', query: 'plum' }));
 		engine.getResultIndices();
 
 		expect(candidates).toHaveLength(1);
 		expect(candidates[0]?.isDisposed).toBe(true);
 	});
 
+	it('frees what was joined of a text query once a word or gram of it is found nowhere', () => {
+		const copies = caught(Object.getPrototypeOf(createRoaringBitmap()) as RoaringBitmap32, 'clone');
+		const engine = engineOf();
+
+		engine.addRule('words', new TextSearchRule('text', { mode: 'allWords', query: 'oak nowhere' }));
+		expect(engine.getResultCount()).toBe(0);
+		engine.addRule('words', new TextSearchRule('text', { mode: 'tokenized', query: 'oak zzz' }));
+		expect(engine.getResultCount()).toBe(0);
+
+		// Two of the postings, and two of the intersections they were read by.
+		expect(copies).toHaveLength(4);
+		expect(copies.every((bitmap) => bitmap.isDisposed)).toBe(true);
+	});
+
+	it('frees the copy a count is taken from', () => {
+		const copies = caught(Object.getPrototypeOf(createRoaringBitmap()) as RoaringBitmap32, 'clone');
+		const engine = engineOf();
+
+		engine.addRule('n', new NumericComparisonRule('n', { op: '<', value: 10 }));
+
+		expect(engine.getResultCount()).toBe(ROWS.length / 5);
+		expect(copies).toHaveLength(1);
+		expect(copies[0]?.isDisposed).toBe(true);
+	});
+
 	it.each([
-		['words', 0, new TextSearchRule('text', { mode: 'allWords', query: 'oak' })],
-		// Kept: the rule's own bitmap, which a caller may hold (`BitmapIndex.getBitmap`).
-		['trigrams', 1, new TextSearchRule('text', { mode: 'substring', query: 'oak' })],
-		['values', 0, new InSetRule('tags', ['a'])],
-	])('frees the postings of %s when new source data replaces them', (_, kept, rule) => {
+		['words', new TextSearchRule('text', { mode: 'allWords', query: 'oak' })],
+		['trigrams', new TextSearchRule('text', { mode: 'substring', query: 'plum' })],
+		['short grams', new TextSearchRule('text', { mode: 'tokenized', query: 'o k' })],
+		['values', new InSetRule('tags', ['a'])],
+	])('frees the postings of %s when new source data replaces them', (_, rule) => {
 		const engine = engineOf();
 		const posted = caught(Object.getPrototypeOf(createRoaringBitmap()) as RoaringBitmap32, 'add');
 
@@ -134,9 +160,43 @@ describe('the temporary bitmaps a read makes are freed at once', () => {
 		engine.setSourceData([...ROWS]);
 
 		expect(engine.getResultCount()).toBe(before);
-		expect(first.size).toBeGreaterThan(kept);
-		expect([...first].filter((bitmap) => !bitmap.isDisposed)).toHaveLength(kept);
+		expect(first.size).toBeGreaterThan(0);
+		expect([...first].every((bitmap) => bitmap.isDisposed)).toBe(true);
 		expect(posted.some((bitmap) => bitmap.isDisposed)).toBe(false);
+	});
+
+	it('frees the bitmap a hypothetical rule\'s exclusions are read from', () => {
+		const engine = engineOf();
+		const candidates = caught(BitmapIndex.prototype, 'buildEphemeralBitmap');
+
+		engine.addRule('low', new NumericComparisonRule('n', { op: '<', value: 10 }));
+
+		expect(engine.exclusionGraph.wouldExcludeAll('high', new NumericComparisonRule('n', { op: '>', value: 20 }))).toBe(true);
+		expect(engine.exclusionGraph.wouldExcludeAll('near', new NumericComparisonRule('n', { op: '>', value: 5 }))).toBe(false);
+		expect(candidates.map((bitmap) => bitmap.isDisposed)).toEqual([true, true]);
+	});
+
+	it('frees a rule\'s bitmap once the rule changes, the data is replaced or the engine is destroyed', async () => {
+		const engine = engineOf();
+		const held = (): Disposable => engine.bitmapIndex.getBitmap('n') as Disposable;
+
+		engine.addRule('n', new NumericComparisonRule('n', { op: '<', value: 10 }));
+		const first = held();
+
+		engine.addRule('n', new NumericComparisonRule('n', { op: '<', value: 20 }));
+		const second = held();
+
+		expect([first.isDisposed, second.isDisposed]).toEqual([true, false]);
+
+		engine.setSourceData([...ROWS]);
+		const third = held();
+
+		expect([second.isDisposed, third.isDisposed]).toEqual([true, false]);
+		expect(third.size).toBe(ROWS.length * 2 / 5);
+
+		await engine.destroy();
+
+		expect(third.isDisposed).toBe(true);
 	});
 
 	it('frees a posting an in-place change empties', () => {

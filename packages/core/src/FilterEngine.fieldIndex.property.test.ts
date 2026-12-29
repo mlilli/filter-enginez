@@ -1,6 +1,6 @@
 /**
  * @remarks
- * The promise the field indexes and the substring trigram route make, checked as a property: whatever the
+ * The promise the field indexes and the substring gram route make, checked as a property: whatever the
  * data and whatever value, range or text rule is asked, an engine reading bitmaps from the indexes answers
  * exactly what an engine evaluating every item by its predicate answers. The data is drawn to be awkward —
  * numbers and `NaN`, `-0`, strings that coerce, `null`, missing fields, booleans, bigints, `Date`s valid and
@@ -161,7 +161,7 @@ function rowOf(pick: Picker, id: number): Row {
 const OPS: readonly NumericComparisonOp[] = ['!=', '<', '<=', '==', '>', '>='];
 const PRESETS: readonly DateRangePreset[] = ['all-time', 'last-30-days', 'last-7-days', 'last-90-days', 'this-month', 'this-year'];
 const MODES: readonly TextSearchMode[] = ['allWords', 'endsWith', 'exact', 'startsWith', 'substring', 'tokenized'];
-const QUERIES = ['caf', 'cafe', 'Café', 'oak', 'oak smo', 'ok', 'o', 'erri', 'cherry oak', 'under', 'ÜND', '  ', 'k-o', 'ry'];
+const QUERIES = ['caf', 'cafe', 'Café', 'oak', 'oak smo', 'ok', 'o', 'É', 'o k', 'fé', ' ', 'sm oak', 'erri', 'cherry oak', 'under', 'ÜND', '  ', 'k-o', 'ry'];
 
 /**
  * A day-mode or Date-mode date-range rule.
@@ -294,11 +294,25 @@ function answerOf(engine: FilterEngine<Row>): unknown {
 	}
 }
 
+/**
+ * How many items an engine counts, or the error it throws.
+ *
+ * @param engine - The engine
+ * @returns The count
+ */
+function countOf(engine: FilterEngine<Row>): unknown {
+	try {
+		return engine.getResultCount();
+	} catch (error) {
+		return String(error);
+	}
+}
+
 beforeAll(async () => {
 	await initializeBitmapAcceleration();
 });
 
-describe('the field indexes and the substring trigrams answer exactly as every item evaluated by its predicate', () => {
+describe('the field indexes and the substring grams answer exactly as every item evaluated by its predicate', () => {
 	for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
 		it(`over 150 random steps of awkward data, seed ${seed}`, () => {
 			const pick = new Picker(generator(seed));
@@ -346,7 +360,12 @@ describe('the field indexes and the substring trigrams answer exactly as every i
 					engine.removeRule(ruleId);
 				}
 
-				expect(answerOf(engine), `seed ${seed}, step ${step}`).toEqual(answerOf(predicateEngine(expected, rules)));
+				// The count is asked for first, so it is taken on its own and not from indices already read.
+				const count = countOf(engine);
+				const answer = answerOf(predicateEngine(expected, rules));
+
+				expect(answerOf(engine), `seed ${seed}, step ${step}`).toEqual(answer);
+				expect(count, `seed ${seed}, step ${step}`).toEqual(Array.isArray(answer) ? answer.length : answer);
 			}
 		});
 	}

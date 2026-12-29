@@ -160,10 +160,10 @@ describe('SourceSlots — slots as positions, and compacting', () => {
 	it('gives positions as they are while no slot is empty, and shifted past the empty ones after', () => {
 		const slots = new SourceSlots(items(5));
 
-		expect([...slots.positionsOf([0, 3])]).toEqual([0, 3]);
+		expect([...slots.positionsOf(Uint32Array.of(0, 3))]).toEqual([0, 3]);
 		change(slots, { remove: [1] });
 
-		expect([...slots.positionsOf([0, 3, 4])]).toEqual([0, 2, 3]);
+		expect([...slots.positionsOf(Uint32Array.of(0, 3, 4))]).toEqual([0, 2, 3]);
 	});
 
 	it('lays the slots out afresh once more than half stand empty, from 64 slots up', () => {
@@ -178,7 +178,7 @@ describe('SourceSlots — slots as positions, and compacting', () => {
 		// Laid out afresh: no empty slot, and the log starts over.
 		expect(slots.items).toEqual(next);
 		expect(slots.changesSince(halfEmpty)).toBeNull();
-		expect([...slots.positionsOf([0, 30])]).toEqual([0, 30]);
+		expect([...slots.positionsOf(Uint32Array.of(0, 30))]).toEqual([0, 30]);
 		// The keys are found again from the new layout.
 		expect(change(slots, { remove: [63] }).map((item) => item.id)).toEqual(items(30, 33).map((item) => item.id));
 	});
@@ -191,6 +191,6 @@ describe('SourceSlots — slots as positions, and compacting', () => {
 
 		expect(slots.items).toHaveLength(63);
 		expect(slots.changesSince(before)).toHaveLength(60);
-		expect([...slots.positionsOf([61, 62])]).toEqual([1, 2]);
+		expect([...slots.positionsOf(Uint32Array.of(61, 62))]).toEqual([1, 2]);
 	});
 });

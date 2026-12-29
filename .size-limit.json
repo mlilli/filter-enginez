@@ -10,7 +10,7 @@
     "name": "core without bitmaps",
     "path": "packages/core/dist/index.js",
     "import": "{ createFilterEngine, InSetRule, RangeRule }",
-    "limit": "36.5 kB",
+    "limit": "37 kB",
     "gzip": true
   },
   {

@@ -30,37 +30,40 @@ export function extractWords(text: string): readonly string[] {
 	return text.match(WORD_PATTERN) ?? [];
 }
 
+/** How many characters a trigram holds: the longest gram the text index posts. */
+export const TRIGRAM_LENGTH = 3;
+
 /**
- * Split text into its overlapping character trigrams via a sliding window (no padding).
+ * The distinct grams of `text`: every run of `length` characters in it, by a sliding window.
  *
  * @remarks
- * **No padding / sentinels** — a fuzzy or substring match can occur at any offset inside the field,
- * so a boundary trigram like `^oa` would not exist in the haystack interior and would wrongly prune
- * real matches. The window is the raw normalized string (spaces and punctuation included), because
- * cross-word trigrams (e.g. `k l` in `oak leather`) are legitimate substrings a query can span.
+ * No padding: a match can sit anywhere in a field, so a gram marking its start or end would be missing from
+ * most matches and wrongly drop them. Spaces and punctuation count, since a query can span two words
+ * (`k l` in `oak leather`). A text shorter than `length` has no gram.
  *
- * @param text - The (already normalized) string to shred into trigrams
- * @returns The trigrams in order, with duplicates (fewer than 3 characters → empty array)
+ * @param text - The (already normalized) string
+ * @param length - How many characters (UTF-16 code units, as `String.includes` compares) each gram holds
+ * @returns The grams, in order of first appearance
  */
-export function extractTrigrams(text: string): readonly string[] {
-	const trigrams: string[] = [];
+export function distinctGrams(text: string, length: number): ReadonlySet<string> {
+	const grams = new Set<string>();
 
-	for (let index = 0; index + 3 <= text.length; index++) {
-		trigrams.push(text.slice(index, index + 3));
+	for (let index = 0; index + length <= text.length; index++) {
+		grams.add(text.slice(index, index + length));
 	}
 
-	return trigrams;
+	return grams;
 }
 
 /**
- * The distinct character trigrams of `text` (see {@link extractTrigrams}) — the form the q-gram
- * count bound and the inverted trigram index are built from.
+ * The distinct character trigrams of `text`: its grams of three characters, the form the q-gram count
+ * bound and the inverted trigram index are built from.
  *
  * @param text - The (already normalized) string
  * @returns A set of its unique trigrams
  */
 export function distinctTrigrams(text: string): ReadonlySet<string> {
-	return new Set(extractTrigrams(text));
+	return distinctGrams(text, TRIGRAM_LENGTH);
 }
 
 

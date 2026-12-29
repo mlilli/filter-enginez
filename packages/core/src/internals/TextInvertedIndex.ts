@@ -1,21 +1,23 @@
 /**
- * `TextInvertedIndex` — Roaring-backed word + character-trigram postings that accelerate
- * `TextSearchRule`'s `'allWords'` mode and `FuzzySearchRule`.
+ * `TextInvertedIndex` — Roaring-backed word and character-gram postings that accelerate `TextSearchRule`
+ * and `FuzzySearchRule`.
  *
  * @remarks
  * Per `docs/architecture.md` §8a (Consumer 2). Lives INSIDE `BitmapIndex` (the `SpatialIndex`
  * precedent, through `RuleIndexes`), keyed per field, so the bitmap it produces composes with the
- * other rules' bitmaps in one native intersection. Two posting maps, built **lazily and separately**:
+ * other rules' bitmaps in one native intersection. Its posting maps are built **lazily and separately**:
  *
  *   - `words` — `word → RoaringBitmap32` of the slots whose item's field contains that whole
  *     word. Powers `allWords` **authoritatively**: `queryAllWords` ANDs the query words' postings
  *     and the result IS the passing set (no confirm). Built only when a `'allWords'` rule asks.
- *   - `trigrams` — `trigram → RoaringBitmap32` of indices whose field contains that character
- *     trigram. Powers the fuzzy **candidate** pre-filter: `queryFuzzyCandidates` keeps indices
- *     sharing ≥ `minSharedTrigrams` of the pattern's distinct trigrams — a provable superset of the
- *     Fuse matches (see `fuzzyTrigramBound`), which the caller confirms with the exact Fuse pass. And
- *     the substring-family **confirm**: `queryEveryTrigram` keeps the indices holding all of a query's
- *     trigrams, which the caller confirms with the rule's `action`. Built only when one of them asks.
+ *   - `grams` — `gram → RoaringBitmap32` of the slots whose field holds that run of characters, one map
+ *     for each length from one to three. The trigrams power the fuzzy **candidate** pre-filter:
+ *     `queryFuzzyCandidates` keeps the slots sharing ≥ `minSharedTrigrams` of the pattern's distinct
+ *     trigrams — a provable superset of the Fuse matches (see `fuzzyTrigramBound`), which the caller
+ *     confirms with the exact Fuse pass. And all three serve the substring family: `queryEveryGram` keeps
+ *     the slots holding every gram of a query, which is the answer itself for a query of one gram and a
+ *     superset the caller confirms for a longer one. Each length is built only when a query asks for it,
+ *     so searches of three characters and more never pay for the shorter two.
  *
  * **Needs `roaring-wasm`.** Postings are the library's `RoaringBitmap32`s, built through the
  * `roaringInit` adapter, so the index serves queries only once `initializeBitmapAcceleration()` has
@@ -44,7 +46,7 @@ import type { InternalStore } from '../store/InternalStore.js';
 import type { RoaringBitmap32 } from './roaringBitmap.js';
 
 import { DEFAULT_TEXT_FOLD, foldText, type TextFold } from '../lib/textFold.js';
-import { distinctTrigrams, extractWords } from '../lib/textTokens.js';
+import { distinctGrams, extractWords, TRIGRAM_LENGTH } from '../lib/textTokens.js';
 import { addTo, freePostings, takeFrom } from './postings.js';
 import { createRoaringBitmap } from './roaringInit.js';
 
@@ -55,8 +57,9 @@ import { createRoaringBitmap } from './roaringInit.js';
  * @typeParam T - The source-data item type
  */
 export class TextInvertedIndex<T> {
+	/** The gram postings built so far, by gram length. */
+	private readonly _grams = new Map<number, Postings>();
 	private _texts: FoldedTexts | undefined;
-	private _trigrams: Postings | undefined;
 	private _words: Postings | undefined;
 
 	/**
@@ -73,13 +76,13 @@ export class TextInvertedIndex<T> {
 	) {}
 
 	/**
-	 * Whether either posting map is built and current — diagnostic only; the query methods build
+	 * Whether any posting map is built and current — diagnostic only; the query methods build
 	 * lazily, so callers never need to gate on this.
 	 */
 	get isReady(): boolean {
 		const now = this._store.slots.sequence;
 
-		return isCurrent(this._words, now) || isCurrent(this._trigrams, now);
+		return isCurrent(this._words, now) || [...this._grams.values()].some((postings) => isCurrent(postings, now));
 	}
 
 	/**
@@ -92,26 +95,8 @@ export class TextInvertedIndex<T> {
 	 */
 	queryAllWords(queryWords: readonly string[]): RoaringBitmap32 {
 		const words = this._ensureWords();
-		let accumulator: RoaringBitmap32 | undefined;
 
-		for (const word of queryWords) {
-			const posting = words.get(word);
-
-			if (posting === undefined) {
-				// A required word has no posting → nothing can contain all query words.
-				return createRoaringBitmap();
-			}
-			if (accumulator === undefined) {
-				accumulator = posting.clone();
-			} else {
-				accumulator.andInPlace(posting);
-			}
-			if (accumulator.size === 0) {
-				return accumulator;
-			}
-		}
-
-		return accumulator ?? createRoaringBitmap();
+		return holdingEvery(queryWords, (word) => words.get(word));
 	}
 
 	/**
@@ -136,7 +121,7 @@ export class TextInvertedIndex<T> {
 	 * @returns The candidate indices in ascending order
 	 */
 	queryFuzzyCandidates(patternTrigrams: readonly string[], minSharedTrigrams: number): readonly number[] {
-		const trigrams = this._ensureTrigrams();
+		const trigrams = this._ensureGrams(TRIGRAM_LENGTH);
 		const counts = new Uint16Array(this._store.slots.items.length);
 
 		for (const trigram of patternTrigrams) {
@@ -165,31 +150,16 @@ export class TextInvertedIndex<T> {
 	}
 
 	/**
-	 * The slots whose field holds EVERY one of these trigrams — the AND of their postings: a superset of
-	 * the items whose folded text holds a string made of them, which the caller confirms one by one.
+	 * The slots whose field holds EVERY one of these grams — the AND of their postings. For one gram that
+	 * is every slot whose folded text holds it; for the grams of a longer string it is a superset of the
+	 * slots holding the string, which the caller confirms one by one.
 	 *
-	 * @param trigrams - Distinct trigrams, folded as this index folds. Any absent from the index yields
-	 *   an empty bitmap.
-	 * @returns A fresh `RoaringBitmap32` of the candidate slots (owned by the caller)
+	 * @param grams - Distinct grams of one to three characters, folded as this index folds. Any absent from
+	 *   the index yields an empty bitmap.
+	 * @returns A fresh `RoaringBitmap32` of the slots (owned by the caller)
 	 */
-	queryEveryTrigram(trigrams: readonly string[]): RoaringBitmap32 {
-		const postings = this._ensureTrigrams();
-		let accumulator: RoaringBitmap32 | undefined;
-
-		for (const trigram of trigrams) {
-			const posting = postings.get(trigram);
-
-			if (posting === undefined) {
-				return createRoaringBitmap();
-			}
-			if (accumulator === undefined) {
-				accumulator = posting.clone();
-			} else {
-				accumulator.andInPlace(posting);
-			}
-		}
-
-		return accumulator ?? createRoaringBitmap();
+	queryEveryGram(grams: readonly string[]): RoaringBitmap32 {
+		return holdingEvery(grams, (gram) => this._ensureGrams(gram.length).get(gram));
 	}
 
 	/**
@@ -225,10 +195,12 @@ export class TextInvertedIndex<T> {
 
 	/** Drop the folded texts and the posting maps, freeing every posting. Next query rebuilds from scratch. */
 	clear(): void {
-		freePostings(this._trigrams?.map);
+		for (const postings of this._grams.values()) {
+			freePostings(postings.map);
+		}
 		freePostings(this._words?.map);
+		this._grams.clear();
 		this._texts = undefined;
-		this._trigrams = undefined;
 		this._words = undefined;
 	}
 
@@ -241,11 +213,18 @@ export class TextInvertedIndex<T> {
 		return this._words.map;
 	}
 
-	/** Get (lazily building, or catching up with the source data) the character-trigram posting map. */
-	private _ensureTrigrams(): Map<string, RoaringBitmap32> {
-		this._trigrams = this._current(this._trigrams, distinctTrigrams);
+	/**
+	 * Get (lazily building, or catching up with the source data) the posting map of one gram length.
+	 *
+	 * @param length - How many characters each gram holds
+	 * @returns The map
+	 */
+	private _ensureGrams(length: number): Map<string, RoaringBitmap32> {
+		const postings = this._current(this._grams.get(length), (text) => distinctGrams(text, length));
 
-		return this._trigrams.map;
+		this._grams.set(length, postings);
+
+		return postings.map;
 	}
 
 	/**
@@ -315,8 +294,8 @@ export class TextInvertedIndex<T> {
 	/**
 	 * Build a posting map by tokenizing each item's lowercased field text and adding the item's
 	 * index to every token's bitmap. Indices are added in ascending order (append-sorted, cheap for
-	 * Roaring); each posting is `runOptimize`d at the end. Shared by the word + trigram builds — the
-	 * only difference is the `tokenize` function (distinct words vs distinct trigrams).
+	 * Roaring); each posting is `runOptimize`d at the end. Shared by the word and gram builds — the
+	 * only difference is the `tokenize` function (distinct words vs distinct grams of one length).
 	 *
 	 * @param tokenize - Maps one item's already-lowercased field text to its distinct tokens
 	 */
@@ -371,4 +350,39 @@ const wordsOf: Tokenize = (normalizedText) => new Set(extractWords(normalizedTex
  */
 function isCurrent(postings: Postings | undefined, now: number): boolean {
 	return postings !== undefined && postings.sequence === now;
+}
+
+/**
+ * The AND of some tokens' postings.
+ *
+ * @param tokens - The tokens; none gives an empty bitmap
+ * @param postingOf - Finds a token's posting, `undefined` when no item holds it
+ * @returns A fresh bitmap the caller owns
+ */
+function holdingEvery(
+	tokens: readonly string[],
+	postingOf: (token: string) => RoaringBitmap32 | undefined,
+): RoaringBitmap32 {
+	let accumulator: RoaringBitmap32 | undefined;
+
+	for (const token of tokens) {
+		const posting = postingOf(token);
+
+		if (posting === undefined) {
+			// Nothing holds this token, so nothing holds them all.
+			accumulator?.dispose();
+
+			return createRoaringBitmap();
+		}
+		if (accumulator === undefined) {
+			accumulator = posting.clone();
+		} else {
+			accumulator.andInPlace(posting);
+		}
+		if (accumulator.size === 0) {
+			break;
+		}
+	}
+
+	return accumulator ?? createRoaringBitmap();
 }

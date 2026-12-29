@@ -232,8 +232,8 @@ and (g) notifies subscribers. The dispatcher's own job is (c) alone.
 
 **The composition.** Three layers, each cheap on its own, each composing:
 
-1. **Roaring Bitmaps** — one compressed bitmap per active rule. Filter intersection = bitwise AND across bitmaps: 0.02
-   ms over the 10k synthetic wine tier and 0.39 ms over the 150k tier, with warm bitmaps (`benchmarks/RESULTS.md`, run
+1. **Roaring Bitmaps** — one compressed bitmap per active rule. Filter intersection = bitwise AND across bitmaps: 0.01
+   ms over the 10k synthetic wine tier and 0.17 ms over the 150k tier, with warm bitmaps (`benchmarks/RESULTS.md`, run
    of 2026-12-28).
 2. **Mutual Exclusion Graph** — pre-computed pairwise table of rules that share zero items. Lazy by default;
    `engine.precomputeExclusions()` warms it, and `acceleration.exclusionGraph: 'eager'` keeps it warm.
@@ -245,7 +245,7 @@ and (g) notifies subscribers. The dispatcher's own job is (c) alone.
 intersection fast, so simulation per option becomes a bitmap build plus an AND. The exclusion graph answers "do these
 two rules share any item?" in O(1) once built. The memoization layer returns the answer outright when the same
 hypothetical is asked again. Measured over 40 options on a 10k corpus (`benchmarks/RESULTS.md`, `simulate-per-option`):
-26.8 ms on the predicate path, 0.13 ms with bitmaps (each option's bitmap read from the field's value postings, §8b),
+26.1 ms on the predicate path, 0.14 ms with bitmaps (each option's bitmap read from the field's value postings, §8b),
 0.08 ms from the cache.
 
 §6 covers each layer's implementation.
@@ -809,7 +809,7 @@ createFilterEngine(options)
     │      └─ BitmapIndex, ExclusionGraph, SimulationCache — nothing is built yet;
     │         bitmaps build on first use, once the WASM module is initialized
     │
-    ├─ store.setResultsAccelerator(bitmapIndex.tryComputeResults)
+    ├─ store.setResultsAccelerator(bitmapIndex)     results and their count from the bitmaps, when exact
     │
     ├─ devtools.init(initial snapshot)    sends the initial state to the extension, subscribes to
     │                                     its scrub messages, starts loading the persisted log
@@ -1036,7 +1036,8 @@ Computed signals — derived, cached until a dependency changes
 │                                                             else one predicate pass → Uint32Array
 ├─ results              ← effectiveExpression, workingSet,    workingSet itself when unfiltered,
 │                         resultIndices                       else workingSet projected by the indices
-└─ resultCount          ← resultIndices                       resultIndices.length
+└─ resultCount          ← effectiveExpression, workingSet,    the accelerator's count (a bitmap's
+                          resultIndices                       cardinality), else resultIndices.length
 ```
 
 Each signal is a small object with `.value` accessor and `.subscribe()` method. Computeds auto-track their dependencies
@@ -3256,6 +3257,29 @@ computeResults(): Uint32Array {
     return all;
   }
 
+  const passing = this._intersectActive();
+  const slots = passing.toUint32Array();
+
+  // This call's own set: freed now, not left for the garbage collector (see `RoaringBitmap32.dispose`).
+  passing.dispose();
+
+  return this._store.slots.positionsOf(slots);
+}
+```
+
+The AND is shared with `tryCountResults()`, which reads only its size:
+
+<!-- excerpt: packages/core/src/internals/BitmapIndex.ts#bitmap-intersect -->
+<!-- prettier-ignore -->
+```ts
+/**
+ * The slots passing every active rule: the AND of their bitmaps.
+ *
+ * @returns A fresh bitmap the caller owns, and disposes
+ */
+private _intersectActive(): RoaringBitmap32 {
+  const rules = this._store.rules.value;
+
   // Start with a clone of the smallest bitmap (smallest-first → fastest AND chain). Bitmaps hold slots;
   // the answer is positions, in the same order (`SourceSlots`).
   const ruleIds = [...rules.keys()];
@@ -3267,7 +3291,7 @@ computeResults(): Uint32Array {
 
   /* v8 ignore next 3 -- defensive: rules.size > 0 checked above, so `smallest` is always defined; guard keeps access type-safe */
   if (smallest === undefined) {
-    return new Uint32Array(0);
+    return createRoaringBitmap();
   }
   const accumulator = smallest.clone();
 
@@ -3284,12 +3308,7 @@ computeResults(): Uint32Array {
     } // Short-circuit on empty intersection.
   }
 
-  const slots = accumulator.toArray();
-
-  // The clone is this call's own: freed now, not left for the garbage collector (see `RoaringBitmap32.dispose`).
-  accumulator.dispose();
-
-  return this._store.slots.positionsOf(slots);
+  return accumulator;
 }
 ```
 
@@ -3314,7 +3333,7 @@ private _invalidateIfVersionChanged(): void {
   const changes = this._sequence === null ? null : slots.changesSince(this._sequence);
 
   if (changes === null) {
-    this._bitmaps.clear();
+    this._freeBitmaps();
   } else {
     catchUpBitmaps(this._bitmaps, this._store.rules.value, changes);
   }
@@ -3411,13 +3430,13 @@ the same error.
 `sourceData.length >= 500` (`AUTO_BITMAP_THRESHOLD`) — below that, one predicate pass is cheaper than building bitmaps.
 `'off'` never engages.
 
-**Where bitmaps are used.** While engaged, `tryComputeResults()` answers the store's `resultIndices` — so
-`getResults()`, `getResultIndices()`, `getResultCount()` and `computeResults()` — with the AND of the active rules'
-bitmaps, provided the engine is in flat-map mode, every filter group is conjunctive, and the working set is the source
-data (bitmaps index the source data). Otherwise it returns `null` and the predicate evaluator answers. `simulate()` and
-the exclusion graph use the same bitmaps under the same conditions. Each rule's bitmap is built lazily on first use and
-cached until that rule changes or the source data does; a time-travel restore or replay clears the cache before it
-writes the store.
+**Where bitmaps are used.** While engaged, `tryComputeResults()` answers the store's `resultIndices`, and
+`tryCountResults()` its `resultCount` without listing them, so `getResults()`, `getResultIndices()`, `getResultCount()`
+and `computeResults()` are answered with the AND of the active rules' bitmaps, provided the engine is in flat-map mode,
+every filter group is conjunctive, and the working set is the source data (bitmaps index the source data). Otherwise it
+returns `null` and the predicate evaluator answers. `simulate()` and the exclusion graph use the same bitmaps under the
+same conditions. Each rule's bitmap is built lazily on first use and cached until that rule changes or the source data
+does; a time-travel restore or replay clears the cache before it writes the store.
 
 ### §6.2. R-tree spatial indexing
 
@@ -3671,8 +3690,8 @@ over the synthetic wine tiers of 10k and 150k items:
 
 | Path                                                                  | 10k items | 150k items |
 | --------------------------------------------------------------------- | --------- | ---------- |
-| Predicate evaluator, no cache                                         | 26.8 ms   | 475.4 ms   |
-| Bitmaps, no cache (each candidate's bitmap read from postings, ANDed) | 0.13 ms   | 0.75 ms    |
+| Predicate evaluator, no cache                                         | 26.1 ms   | 428.6 ms   |
+| Bitmaps, no cache (each candidate's bitmap read from postings, ANDed) | 0.14 ms   | 0.78 ms    |
 | Warm cache                                                            | 0.08 ms   | 0.08 ms    |
 
 The exclusion-graph short-circuit is consulted only once the graph is built (`'eager'`, or after
@@ -4282,44 +4301,49 @@ substring matching with native `String.includes` is already faster than k probes
 
 **The design** — `internals/TextInvertedIndex.ts` + `internals/textPlan.ts`, asked by `BitmapIndex._buildBitmapForRule`
 through `internals/RuleIndexes.ts` beside the geo path (the `SpatialIndex` precedent). Per-field
-`word -> RoaringBitmap32` and `trigram -> RoaringBitmap32` postings of slots, built lazily and separately, caught up
-with an in-place change and rebuilt after `setSourceData` (§3.6), living inside `BitmapIndex`. Field text is folded
-before it is tokenized, by the same function as the predicate (`lib/textFold.ts`); `internals/TextIndexCache.ts` keeps
-one index per field and fold, so a `TextSearchRule` with `diacritics` or `locale` gets postings of its own fold, built
-when such a rule first asks, while fuzzy rules and plain `allWords` rules share the default, lowercase one.
-`compileTextPlan(rule)` returns one of four DISTINCT shapes so a candidate can never be used unconfirmed:
+`word -> RoaringBitmap32` postings of slots, and `gram -> RoaringBitmap32` postings for the runs of one, two and three
+characters, each built lazily and separately, caught up with an in-place change and rebuilt after `setSourceData`
+(§3.6), living inside `BitmapIndex`. Field text is folded before it is tokenized, by the same function as the predicate
+(`lib/textFold.ts`); `internals/TextIndexCache.ts` keeps one index per field and fold, so a `TextSearchRule` with
+`diacritics` or `locale` gets postings of its own fold, built when such a rule first asks, while fuzzy rules and plain
+`allWords` rules share the default, lowercase one. `compileTextPlan(rule)` returns one of four DISTINCT shapes so a
+candidate can never be used unconfirmed:
 
 - **`allWords`** (a new whole-word `TextSearchMode`, case-insensitive) is **authoritative** — an exact AND of the query
   words' postings, no confirm. The plan carries the rule's fold, and its query words are folded by it.
 - **every other `TextSearchRule` mode** (`tokenized`, `substring`, `exact`, `startsWith`, `endsWith`) is a **confirm** —
-  an item whose folded text holds the query holds every trigram of it (for `tokenized`, of each token), so the AND of
-  those trigrams' postings is a superset of the matches. Each survivor's folded text, which the index keeps beside its
-  postings, is then matched against the folded query by `matchesFoldedText`, the function the rule's own `action` calls,
-  so the cost follows the candidates rather than the size of the data. A token shorter than three characters adds no
-  trigram and is left to the match. This route engages only with `textIndex: 'on'`: a substring scan is fast, and the
-  first indexed search pays for the trigram postings.
+  an item whose folded text holds the query holds every gram of it (for `tokenized`, of each token), so the AND of those
+  grams' postings is a superset of the matches. A piece of three characters or more is read by its trigrams. A shorter
+  one is a gram of its own, read from the one- or two-character postings when no longer piece stands beside it, and left
+  to the match when one does. Each survivor's folded text, which the index keeps beside its postings, is then matched
+  against the folded query by `matchesFoldedText`, the function the rule's own `action` calls, so the cost follows the
+  candidates rather than the size of the data. When every piece is itself a gram, in `substring` and `tokenized` mode,
+  holding them all is the match: the plan is `isExact`, and nothing is confirmed. This route engages only with
+  `textIndex: 'on'`: a substring scan is fast, and the first indexed search of each length pays for the postings it
+  reads.
 - **`FuzzySearchRule`** (single-field, strict-enough threshold) is a **candidate** — a trigram-overlap pre-filter via
   the provably-sound bound `minShared = D - 3e` with `e = maxFuseErrors(m, t)` (`internals/fuzzyTrigramBound.ts`,
   guarded by a Fuse-version-pinned fuzz test), then an exact Fuse confirm on the survivors.
-- **everything else** is a **bypass** to the per-item predicate scan: a confirm-mode query with no trigram (fewer than
-  three characters, or only tokens that short), case-sensitive `allWords`, an empty or punctuation-only query, multi-key
-  fuzzy, any fuzzy query whose sound bound proves nothing (`D − 3e ≤ 0`, which includes Fuse's default threshold of 0.4
-  for typical query lengths), and fuzzy with an option that changes what the query means: `ignoreDiacritics` (`café`
-  matches `cafe`, which shares none of its accented trigrams), `useExtendedSearch` and `useTokenSearch`. The other Fuse
-  options keep the bound sound — `ignoreLocation`, `location` and `distance` only add a non-negative location term to
-  the score, `minMatchCharLength` only rejects matches, `isCaseSensitive` matches a subset of the lowercased comparison,
-  and the norm options and `findAllMatches` never change which items match. A bypassed fuzzy rule's scan is one Fuse
-  search over the whole collection (§4.3, `FuzzySearchRule`).
+- **everything else** is a **bypass** to the per-item predicate scan: case-sensitive `allWords`, a query with nothing to
+  look for (empty, or for `allWords` punctuation alone), multi-key fuzzy, any fuzzy query whose sound bound proves
+  nothing (`D − 3e ≤ 0`, which includes Fuse's default threshold of 0.4 for typical query lengths), and fuzzy with an
+  option that changes what the query means: `ignoreDiacritics` (`café` matches `cafe`, which shares none of its accented
+  trigrams), `useExtendedSearch` and `useTokenSearch`. The other Fuse options keep the bound sound — `ignoreLocation`,
+  `location` and `distance` only add a non-negative location term to the score, `minMatchCharLength` only rejects
+  matches, `isCaseSensitive` matches a subset of the lowercased comparison, and the norm options and `findAllMatches`
+  never change which items match. A bypassed fuzzy rule's scan is one Fuse search over the whole collection (§4.3,
+  `FuzzySearchRule`).
 
 `acceleration.textIndex` is `'auto' | 'off' | 'on'`. `'auto'` engages at source data at or above
 `TEXT_INDEX_AUTO_THRESHOLD` (500, aligned with the bitmap auto-threshold — below it a single scan is sub-millisecond and
 the posting-build cost is not repaid) and serves `allWords` and fuzzy rules; `'on'` engages at any size and serves the
 substring modes too; `'off'` always uses the predicate scan. The first `allWords` search costs about what its scan does
-(`words-index-build`), so `'auto'` takes it; the first substring search costs many scans (`substring-index-build`), and
-so does the first after each `setSourceData`, so that trade is the consumer's to ask for. The index serves the bitmap
-build, so it is in effect only while bitmaps are engaged (`acceleration.bitmap: 'on'` engages them at any size).
-Measured on 2026-12-28 over the 150k synthetic wine tier (`benchmarks/RESULTS.md`): `allWords` 416×, `tokenized` with
-`'on'` 10×, fuzzy@0.2 about 23×, fuzzy@0.4 1.0× (the bypass).
+(`words-index-build`), so `'auto'` takes it; the first substring search of each length costs many scans
+(`substring-index-build`, `short-index-build`), and so does the first after each `setSourceData`, so that trade is the
+consumer's to ask for. The index serves the bitmap build, so it is in effect only while bitmaps are engaged
+(`acceleration.bitmap: 'on'` engages them at any size). Measured on 2026-12-28 over the 150k synthetic wine tier
+(`benchmarks/RESULTS.md`): `allWords` about 1,700×, `tokenized` with `'on'` 9.2×, a two-character `substring` with
+`'on'` 284×, fuzzy@0.2 about 21×, fuzzy@0.4 1.0× (the bypass).
 
 ### §8a.3. Constraints both inherit
 
@@ -4387,12 +4411,14 @@ once the rules that read through it are gone.
 **Postings are freed, not collected.** A posting map holds one bitmap per distinct value, in WebAssembly memory the
 garbage collector does not see. So `internals/postings.ts` frees every posting as soon as its index is done with it: one
 an in-place change empties, and all of them when `setSourceData` drops the indexes. No posting ever leaves its index;
-queries return sets made from them.
+queries return sets made from them. `BitmapIndex` frees a rule's bitmap the same way once the rule or the source data is
+replaced, or the engine destroyed: a loop that changes a rule and never yields gives the collector no chance to, and
+would fill WebAssembly memory. Code that keeps a bitmap from `BitmapIndex.getBitmap()` clones it.
 
 Like the text index, the field indexes serve the bitmap build, so they are in effect only while bitmaps are engaged.
 Measured on 2026-12-28 (`benchmarks/RESULTS.md`), each a rule's bitmap rebuilt as a changed filter rebuilds it: a set of
-three countries 52× faster than the scan at 10k items and 39× at 150k; a price band 5.7× and 4.3× (the band holds about
-three wines in ten, and the cost follows what it holds).
+three countries 118× faster than the scan at 10k items and 139× at 150k; a price band 7.3× and 5.1× (the band holds
+about three wines in ten, and the cost follows what it holds).
 
 ---
 
@@ -7173,11 +7199,13 @@ never the memoized `getResultIndices()`, which would read a cached array and mea
 | `geo-radius-query`                                                    | "Within X km of Y" — R-tree vs haversine scan                                     | 10k, full |
 | `text-search-query`                                                   | Whole-word `allWords` — inverted index vs scan                                    | 10k, full |
 | `substring-search-query`                                              | Substring `tokenized` — trigram narrowing plus a match of each survivor vs scan   | 10k, full |
+| `short-search-query`                                                  | A two-character `substring` search — its posting vs scan                          | 10k, full |
 | `value-rule-query`                                                    | A changed set of values (`InSetRule`) — value postings vs scan                    | 10k, full |
 | `range-rule-query`                                                    | A changed numeric band (`RangeRule`) — values in order vs scan                    | 10k, full |
 | `range-index-build`                                                   | A field's first two ranges after a data load — a scan then the build vs two scans | 10k, full |
 | `words-index-build`                                                   | The first `allWords` search after a data load — the word-posting build vs a scan  | 10k, full |
 | `substring-index-build`                                               | The first `tokenized` search after a data load — the trigram build vs a scan      | 10k, full |
+| `short-index-build`                                                   | The first two-character search after a data load — the build vs a scan            | 10k, full |
 | `fuzzy-search-strict`                                                 | Fuzzy search at t=0.2 — trigram candidates vs a whole-corpus Fuse search          | 10k, full |
 | `fuzzy-search-loose`                                                  | Fuzzy search at t=0.4 — guardrail that the bypass costs nothing                   | 10k, full |
 | `replay-action-log-50`, `replay-action-log`, `replay-action-log-5000` | Replaying 50, 500 and 5000 logged actions                                         | 10k, full |
@@ -7211,8 +7239,8 @@ holds the same figures unrounded, with the run's `generatedAt` timestamp. An exc
 
 | Cell         |      Mean | ± 95% CI | Samples | Relative                                 |
 | :----------- | --------: | -------: | ------: | :--------------------------------------- |
-| `bitmap:on`  | 0.0160 ms |    ±0.3% |   62434 | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 1.0×  |
-| `bitmap:off` | 0.9373 ms |    ±7.0% |    1067 | `████████████████████████████████` 58.5× |
+| `bitmap:on`  | 0.0094 ms |    ±1.1% |  106943 | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 1.0×  |
+| `bitmap:off` | 0.8922 ms |    ±0.4% |    1122 | `████████████████████████████████` 95.4× |
 ```
 
 ---
@@ -7410,7 +7438,7 @@ roaring-wasm either way.
 | Entry                                      | Budget  |
 | ------------------------------------------ | ------- |
 | `core` (default entry)                     | 25.5 kB |
-| `core without bitmaps` (with dependencies) | 36.5 kB |
+| `core without bitmaps` (with dependencies) | 37 kB   |
 | `core/storage/browser`                     | 2 kB    |
 | `core/keyboard/browser`                    | 1 kB    |
 | `reactive-signals`                         | 3 kB    |
@@ -7425,20 +7453,20 @@ roaring-wasm either way.
 | `worker-bridge`                            | 5.5 kB  |
 
 Each budget sits at the measured size rounded up to the next 0.5 kB, so a regression shows as soon as it crosses the
-nearest half kilobyte. `core` measures about 25.0 kB: the error hierarchy (§2.5), the on-demand load of roaring-wasm and
+nearest half kilobyte. `core` measures about 25.2 kB: the error hierarchy (§2.5), the on-demand load of roaring-wasm and
 its missing-peer detection (§6.1), filter groups composed into every evaluation path, bitmap-backed results, the
 devtools snapshot codec with cross-reload persistence, devtools failure reporting, the rules' revival of open bounds and
 checking of options from JSON (§9.3), array-valued membership and its facet counts, `FuzzySearchRule`'s Fuse option
 passthrough with its per-collection index (§4.3), `DateRangeRule`'s day mode with its calendar-day arithmetic and config
 checks (§4.3), `TextSearchRule`'s case and accent folding with a word index per fold (§4.3, §8a.2), and the R-tree's cap
 geometry (§6.2), in-place source changes with the slots and change log the indexes catch up from (§3.6), and the field
-indexes with the substring trigram route (§8b, §8a.2) are all in its default entry. `core without bitmaps` measures
-about 36.4 kB: about 23.1 kB of core and the rest its dependencies (fuse.js, rbush, `@preact/signals-core` and
-microdiff). The same app with `initializeBitmapAcceleration()` added measures about 126 kB when its bundler inlines
-roaring-wasm, and stays near 32 kB when the bundler splits code and fetches roaring-wasm as its own chunk.
-`reactive-rxjs` measures about 3.0 kB, most of it the worker-backed adapter and its `engine.core` shim, which answers
-every public `FilterEngine` member (§11.2). `worker-bridge` measures about 5.1 kB, including the chunked source-data
-copy (§15.5). `tests/tooling/sizeLimitBudgets.test.ts` holds this table to `.size-limit.json`.
+indexes with the substring gram route (§8b, §8a.2) are all in its default entry. `core without bitmaps` measures about
+36.5 kB: about 23.2 kB of core and the rest its dependencies (fuse.js, rbush, `@preact/signals-core` and microdiff). The
+same app with `initializeBitmapAcceleration()` added measures about 126 kB when its bundler inlines roaring-wasm, and
+stays near 32 kB when the bundler splits code and fetches roaring-wasm as its own chunk. `reactive-rxjs` measures about
+3.0 kB, most of it the worker-backed adapter and its `engine.core` shim, which answers every public `FilterEngine`
+member (§11.2). `worker-bridge` measures about 5.1 kB, including the chunked source-data copy (§15.5).
+`tests/tooling/sizeLimitBudgets.test.ts` holds this table to `.size-limit.json`.
 
 `similarity/` and `suggestions/` sit behind their own subpaths (§2.4) so that `core`'s default entry carries neither;
 `angular-rxjs` is the smallest binding because Angular consumes `Observable`s natively, leaving only DI to plumb.

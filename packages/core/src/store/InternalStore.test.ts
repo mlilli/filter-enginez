@@ -12,12 +12,12 @@
  *   - `resultIndices` — identity (contiguous 0..n) and filtered (Uint32Array of matches)
  *   - `results` — identity referential-stability fast-path and projected-array path, with the
  *     `results[i] === workingSet[resultIndices[i]]` invariant asserted
- *   - `resultCount` — derived from `resultIndices.length`
+ *   - `resultCount` — the accelerator's count, else `resultIndices.length`
  * Signals are read via `.value` (pull); subscription propagation is verified with `effect`.
  */
 
 import { effect } from '@preact/signals-core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CompositeRule } from '../rules/CompositeRule.js';
 import { PredicateRule } from '../rules/PredicateRule.js';
@@ -196,7 +196,7 @@ describe('InternalStore', () => {
 			const store = new InternalStore<Item>([{ price: 1 }, { price: 5 }, { price: 9 }]);
 			let answer: Uint32Array | null = Uint32Array.from([2]);
 
-			store.setResultsAccelerator(() => answer);
+			store.setResultsAccelerator({ tryComputeResults: () => answer, tryCountResults: () => answer?.length ?? null });
 			store.rules.value = new Map([['gt4', priceAbove(4)]]);
 			expect([...store.resultIndices.value]).toEqual([2]);
 
@@ -207,6 +207,24 @@ describe('InternalStore', () => {
 			store.setResultsAccelerator(null);
 			store.rules.value = new Map([['gt0', priceAbove(0)]]);
 			expect([...store.resultIndices.value]).toEqual([0, 1, 2]);
+		});
+
+		it('counts through the accelerator without asking it for the indices, and by the evaluator when it declines', () => {
+			const store = new InternalStore<Item>([{ price: 1 }, { price: 5 }, { price: 9 }]);
+			const indices = vi.fn(() => null);
+			let count: number | null = 7;
+
+			store.setResultsAccelerator({ tryComputeResults: indices, tryCountResults: () => count });
+			// No constraint: every item, and nothing asked.
+			expect(store.resultCount.value).toBe(3);
+
+			store.rules.value = new Map([['gt4', priceAbove(4)]]);
+			expect(store.resultCount.value).toBe(7);
+			expect(indices).not.toHaveBeenCalled();
+
+			count = null;
+			store.rules.value = new Map([['gt4', priceAbove(4)]]);
+			expect(store.resultCount.value).toBe(2);
 		});
 	});
 

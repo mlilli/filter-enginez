@@ -42,12 +42,17 @@ import { type ItemKey, SourceSlots } from './SourceSlots.js';
 export type EngineMode = 'expression' | 'flat-map';
 
 /**
- * A faster route to `resultIndices` that `FilterEngine` installs via
- * {@link InternalStore.setResultsAccelerator}. Returns the passing working-set indices
- * (ascending), or `null` to decline so the store runs the predicate evaluator instead. It runs
- * inside the `resultIndices` computed, so every signal it reads becomes a dependency.
+ * A faster route to `resultIndices` and `resultCount` that `FilterEngine` installs via
+ * {@link InternalStore.setResultsAccelerator}. Each method answers, or returns `null` to decline so the
+ * store runs the predicate evaluator instead. They run inside those computeds, so every signal they read
+ * becomes a dependency.
  */
-export type ResultsAccelerator = () => Uint32Array | null;
+export interface ResultsAccelerator {
+	/** The passing working-set indices, ascending, or `null` to decline. */
+	tryComputeResults(): Uint32Array | null;
+	/** How many working-set items pass, or `null` to decline. */
+	tryCountResults(): number | null;
+}
 
 // #region docs:internal-store-shape
 /**
@@ -211,7 +216,7 @@ export class InternalStore<T> {
 
 				return all;
 			}
-			const accelerated = this._resultsAccelerator?.() ?? null;
+			const accelerated = this._resultsAccelerator?.tryComputeResults() ?? null;
 
 			if (accelerated !== null) {
 				return accelerated;
@@ -256,7 +261,13 @@ export class InternalStore<T> {
 			return out;
 		});
 
-		this.resultCount = computed<number>(() => this.resultIndices.value.length);
+		this.resultCount = computed<number>(() => {
+			if (this.effectiveExpression.value === null) {
+				return this.workingSet.value.length;
+			}
+
+			return this._resultsAccelerator?.tryCountResults() ?? this.resultIndices.value.length;
+		});
 	}
 
 	/**

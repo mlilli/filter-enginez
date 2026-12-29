@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-12-28T08:07:20.643Z",
+  "generatedAt": "2026-12-28T23:12:20.908Z",
   "reports": [
     {
       "outcomes": [
         {
           "cellLabel": "bitmap:on",
-          "meanMs": 0.016017197760835135,
-          "rmePct": 0.3490578557167906,
-          "samples": 62434
+          "meanMs": 0.009350814957500932,
+          "rmePct": 1.0702375700833278,
+          "samples": 106943
         },
         {
           "cellLabel": "bitmap:off",
-          "meanMs": 0.93733834114339,
-          "rmePct": 7.018184597636873,
-          "samples": 1067
+          "meanMs": 0.8921603930481373,
+          "rmePct": 0.39451222058192165,
+          "samples": 1122
         }
       ],
       "scenarioId": "filter-intersection",
@@ -24,15 +24,15 @@
       "outcomes": [
         {
           "cellLabel": "bitmap:on",
-          "meanMs": 0.3854113710982559,
-          "rmePct": 2.9156431502378326,
-          "samples": 2595
+          "meanMs": 0.1662458961103787,
+          "rmePct": 0.6638137877231419,
+          "samples": 6016
         },
         {
           "cellLabel": "bitmap:off",
-          "meanMs": 13.005594701298632,
-          "rmePct": 0.35798559978320393,
-          "samples": 77
+          "meanMs": 15.136385492537316,
+          "rmePct": 1.9146148368903222,
+          "samples": 67
         }
       ],
       "scenarioId": "filter-intersection",
@@ -43,50 +43,50 @@
       "outcomes": [
         {
           "cellLabel": "bitmap:on · exclGraph:lazy · simCache:on",
-          "meanMs": 0.07833426695911822,
-          "rmePct": 0.8939786117693446,
-          "samples": 12766
+          "meanMs": 0.08475335113145335,
+          "rmePct": 1.7654189484098466,
+          "samples": 11799
         },
         {
           "cellLabel": "bitmap:on · exclGraph:lazy · simCache:off",
-          "meanMs": 0.12970858339819186,
-          "rmePct": 0.47617582956169324,
-          "samples": 7710
+          "meanMs": 0.1413172211389018,
+          "rmePct": 0.6630894253391514,
+          "samples": 7077
         },
         {
           "cellLabel": "bitmap:on · exclGraph:off · simCache:on",
-          "meanMs": 0.0804903652607892,
-          "rmePct": 1.0816509417081541,
-          "samples": 12424
+          "meanMs": 0.0831933093752452,
+          "rmePct": 1.244867005485527,
+          "samples": 12021
         },
         {
           "cellLabel": "bitmap:on · exclGraph:off · simCache:off",
-          "meanMs": 0.12534824981196288,
-          "rmePct": 0.40270643544070794,
-          "samples": 7978
+          "meanMs": 0.1356533456321205,
+          "rmePct": 0.7043677172964371,
+          "samples": 7372
         },
         {
           "cellLabel": "bitmap:off · exclGraph:lazy · simCache:on",
-          "meanMs": 0.08016740291807908,
-          "rmePct": 1.1771852011703572,
-          "samples": 12474
+          "meanMs": 0.08168487274360636,
+          "rmePct": 1.243934997579054,
+          "samples": 12243
         },
         {
           "cellLabel": "bitmap:off · exclGraph:lazy · simCache:off",
-          "meanMs": 26.807333921874918,
-          "rmePct": 4.997351358276464,
+          "meanMs": 26.088696624999955,
+          "rmePct": 0.45764492167766146,
           "samples": 64
         },
         {
           "cellLabel": "bitmap:off · exclGraph:off · simCache:on",
-          "meanMs": 0.08346849469994291,
-          "rmePct": 1.6825154287477502,
-          "samples": 11981
+          "meanMs": 0.08214806637094708,
+          "rmePct": 1.3396694495641697,
+          "samples": 12174
         },
         {
           "cellLabel": "bitmap:off · exclGraph:off · simCache:off",
-          "meanMs": 25.184685562500082,
-          "rmePct": 0.4832825085540779,
+          "meanMs": 26.00956701562495,
+          "rmePct": 0.4042244664015291,
           "samples": 64
         }
       ],
@@ -98,50 +98,50 @@
       "outcomes": [
         {
           "cellLabel": "bitmap:on · exclGraph:lazy · simCache:on",
-          "meanMs": 0.07974554625200249,
-          "rmePct": 1.317920928156432,
-          "samples": 12540
+          "meanMs": 0.08433223157363855,
+          "rmePct": 2.3365224124951514,
+          "samples": 11858
         },
         {
           "cellLabel": "bitmap:on · exclGraph:lazy · simCache:off",
-          "meanMs": 0.7452076818181148,
-          "rmePct": 2.2483259374937705,
-          "samples": 1342
+          "meanMs": 0.7798431449728006,
+          "rmePct": 0.6257017534702786,
+          "samples": 1283
         },
         {
           "cellLabel": "bitmap:on · exclGraph:off · simCache:on",
-          "meanMs": 0.07803409637149401,
-          "rmePct": 0.6454001376664331,
-          "samples": 12815
+          "meanMs": 0.0810360042946444,
+          "rmePct": 0.921460208166763,
+          "samples": 12341
         },
         {
           "cellLabel": "bitmap:on · exclGraph:off · simCache:off",
-          "meanMs": 0.8171678635620095,
-          "rmePct": 7.248118730808876,
-          "samples": 1224
+          "meanMs": 0.775597617054364,
+          "rmePct": 0.6369460080809602,
+          "samples": 1290
         },
         {
           "cellLabel": "bitmap:off · exclGraph:lazy · simCache:on",
-          "meanMs": 0.08247536214430162,
-          "rmePct": 0.9551183137915061,
-          "samples": 12125
+          "meanMs": 0.08142045440481872,
+          "rmePct": 0.9486995217446408,
+          "samples": 12282
         },
         {
           "cellLabel": "bitmap:off · exclGraph:lazy · simCache:off",
-          "meanMs": 475.39188926562525,
-          "rmePct": 0.8910700380719043,
+          "meanMs": 428.60725325000016,
+          "rmePct": 0.2816457272196967,
           "samples": 64
         },
         {
           "cellLabel": "bitmap:off · exclGraph:off · simCache:on",
-          "meanMs": 0.07939041906806851,
-          "rmePct": 0.6519538290528487,
-          "samples": 12597
+          "meanMs": 0.081048841964538,
+          "rmePct": 0.9971174275789221,
+          "samples": 12339
         },
         {
           "cellLabel": "bitmap:off · exclGraph:off · simCache:off",
-          "meanMs": 393.18704164062575,
-          "rmePct": 1.1085635504236477,
+          "meanMs": 407.62441539062416,
+          "rmePct": 0.4429917614014389,
           "samples": 64
         }
       ],
@@ -153,9 +153,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 0.0035195303576772232,
-          "rmePct": 0.21073423281989945,
-          "samples": 284129
+          "meanMs": 0.003676641153293801,
+          "rmePct": 0.35355662960182377,
+          "samples": 271988
         }
       ],
       "scenarioId": "similarity-find",
@@ -166,9 +166,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 0.018941935824786642,
-          "rmePct": 0.21852689428028096,
-          "samples": 52793
+          "meanMs": 0.02001232917754095,
+          "rmePct": 0.383314922960077,
+          "samples": 49970
         }
       ],
       "scenarioId": "similarity-find",
@@ -179,9 +179,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 0.0017690602028806006,
-          "rmePct": 0.21962900258857807,
-          "samples": 565272
+          "meanMs": 0.0019250091110525728,
+          "rmePct": 0.5152016354543855,
+          "samples": 519479
         }
       ],
       "scenarioId": "bayesian-suggest",
@@ -192,9 +192,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 0.0017988387847043279,
-          "rmePct": 0.28367184297497233,
-          "samples": 555915
+          "meanMs": 0.0019283150844310805,
+          "rmePct": 0.551465953519315,
+          "samples": 518588
         }
       ],
       "scenarioId": "bayesian-suggest",
@@ -205,15 +205,15 @@
       "outcomes": [
         {
           "cellLabel": "rtree:auto",
-          "meanMs": 0.004552955012351054,
-          "rmePct": 1.248398490993041,
-          "samples": 219638
+          "meanMs": 0.004503088039838149,
+          "rmePct": 0.4263867578972193,
+          "samples": 222070
         },
         {
           "cellLabel": "rtree:off",
-          "meanMs": 1.2912626851612004,
-          "rmePct": 0.4672752692238601,
-          "samples": 775
+          "meanMs": 1.3456794946235107,
+          "rmePct": 0.5300050683154476,
+          "samples": 744
         }
       ],
       "scenarioId": "geo-radius-query",
@@ -224,14 +224,14 @@
       "outcomes": [
         {
           "cellLabel": "rtree:auto",
-          "meanMs": 0.10650096592120839,
-          "rmePct": 7.150667007616559,
-          "samples": 9390
+          "meanMs": 0.1004694462635425,
+          "rmePct": 0.40775221535031114,
+          "samples": 9956
         },
         {
           "cellLabel": "rtree:off",
-          "meanMs": 27.438984968749985,
-          "rmePct": 5.824037173541535,
+          "meanMs": 27.567429046874164,
+          "rmePct": 0.9090709533023017,
           "samples": 64
         }
       ],
@@ -243,21 +243,21 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 0.008633686806062376,
-          "rmePct": 6.85411711850649,
-          "samples": 115826
+          "meanMs": 0.0037839960495232943,
+          "rmePct": 1.4132664144723008,
+          "samples": 264271
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 0.007668087945015715,
-          "rmePct": 7.36977584624887,
-          "samples": 130411
+          "meanMs": 0.003706472877957886,
+          "rmePct": 1.411080151547844,
+          "samples": 269799
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 4.194034870293346,
-          "rmePct": 0.2221945624325433,
-          "samples": 239
+          "meanMs": 4.551977504545688,
+          "rmePct": 0.8793049012275854,
+          "samples": 220
         }
       ],
       "scenarioId": "text-search-query",
@@ -268,20 +268,20 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 0.17184707268045302,
-          "rmePct": 8.101081684695476,
-          "samples": 5820
+          "meanMs": 0.04206960153127884,
+          "rmePct": 0.9067893568060049,
+          "samples": 23771
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 0.17714897838799923,
-          "rmePct": 7.8489980126858,
-          "samples": 5645
+          "meanMs": 0.04166461157408412,
+          "rmePct": 0.9414889600726815,
+          "samples": 24002
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 71.52949415625018,
-          "rmePct": 2.3528615376008952,
+          "meanMs": 72.72590239062426,
+          "rmePct": 0.6386343687743293,
           "samples": 64
         }
       ],
@@ -293,21 +293,21 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 1.8543271851849028,
-          "rmePct": 0.4757863401817016,
-          "samples": 540
+          "meanMs": 1.9564690664058153,
+          "rmePct": 0.5663629945617423,
+          "samples": 512
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 0.200513211908631,
-          "rmePct": 0.22457999978951654,
-          "samples": 4988
+          "meanMs": 0.19817731133574756,
+          "rmePct": 0.3594045269751696,
+          "samples": 5046
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 1.8725300523366224,
-          "rmePct": 0.524703284382341,
-          "samples": 535
+          "meanMs": 1.9884388548701646,
+          "rmePct": 0.6836433009462395,
+          "samples": 503
         }
       ],
       "scenarioId": "substring-search-query",
@@ -318,20 +318,20 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 31.896787718749916,
-          "rmePct": 1.221838847853402,
+          "meanMs": 34.45182348437538,
+          "rmePct": 0.8208356069900992,
           "samples": 64
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 3.3531234581931617,
-          "rmePct": 7.438854546508621,
-          "samples": 299
+          "meanMs": 3.7788798679244584,
+          "rmePct": 1.745388100760851,
+          "samples": 265
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 34.33881968749984,
-          "rmePct": 4.581289855847884,
+          "meanMs": 34.838835953124764,
+          "rmePct": 1.1000436546271146,
           "samples": 64
         }
       ],
@@ -342,16 +342,66 @@
     {
       "outcomes": [
         {
+          "cellLabel": "textIndex:auto",
+          "meanMs": 1.489486988094303,
+          "rmePct": 0.4790494724636613,
+          "samples": 672
+        },
+        {
+          "cellLabel": "textIndex:on",
+          "meanMs": 0.006666583558900944,
+          "rmePct": 1.4081683588419143,
+          "samples": 150002
+        },
+        {
+          "cellLabel": "textIndex:off",
+          "meanMs": 1.5021420225222957,
+          "rmePct": 0.5914011461445359,
+          "samples": 666
+        }
+      ],
+      "scenarioId": "short-search-query",
+      "scenarioTitle": "Text search (two characters)",
+      "tierName": "10k"
+    },
+    {
+      "outcomes": [
+        {
+          "cellLabel": "textIndex:auto",
+          "meanMs": 28.999303421877357,
+          "rmePct": 0.9931247668271513,
+          "samples": 64
+        },
+        {
+          "cellLabel": "textIndex:on",
+          "meanMs": 0.102466714139223,
+          "rmePct": 0.9365754739242553,
+          "samples": 9760
+        },
+        {
+          "cellLabel": "textIndex:off",
+          "meanMs": 29.142477890624377,
+          "rmePct": 1.1735135859885135,
+          "samples": 64
+        }
+      ],
+      "scenarioId": "short-search-query",
+      "scenarioTitle": "Text search (two characters)",
+      "tierName": "150k"
+    },
+    {
+      "outcomes": [
+        {
           "cellLabel": "fieldIndex:auto",
-          "meanMs": 0.03062667965208141,
-          "rmePct": 13.215842307224781,
-          "samples": 32652
+          "meanMs": 0.013315670439421582,
+          "rmePct": 1.0351283039095822,
+          "samples": 75100
         },
         {
           "cellLabel": "fieldIndex:off",
-          "meanMs": 1.6089621398713685,
-          "rmePct": 3.2421500373780674,
-          "samples": 622
+          "meanMs": 1.5733317877358153,
+          "rmePct": 0.4339813054689263,
+          "samples": 636
         }
       ],
       "scenarioId": "value-rule-query",
@@ -362,14 +412,14 @@
       "outcomes": [
         {
           "cellLabel": "fieldIndex:auto",
-          "meanMs": 0.6190581082917577,
-          "rmePct": 3.376618150302567,
-          "samples": 1616
+          "meanMs": 0.1700108412374594,
+          "rmePct": 0.7999104772545004,
+          "samples": 5883
         },
         {
           "cellLabel": "fieldIndex:off",
-          "meanMs": 24.17404307812512,
-          "rmePct": 1.2657198633968292,
+          "meanMs": 23.67791392187519,
+          "rmePct": 1.0478862256189276,
           "samples": 64
         }
       ],
@@ -381,15 +431,15 @@
       "outcomes": [
         {
           "cellLabel": "fieldIndex:auto",
-          "meanMs": 0.05714725464327802,
-          "rmePct": 3.812539270119477,
-          "samples": 17499
+          "meanMs": 0.045589188958780495,
+          "rmePct": 0.223690096234931,
+          "samples": 21936
         },
         {
           "cellLabel": "fieldIndex:off",
-          "meanMs": 0.3276893545215278,
-          "rmePct": 3.1617042707177525,
-          "samples": 3052
+          "meanMs": 0.33097689179352036,
+          "rmePct": 0.3289972456856852,
+          "samples": 3022
         }
       ],
       "scenarioId": "range-rule-query",
@@ -400,15 +450,15 @@
       "outcomes": [
         {
           "cellLabel": "fieldIndex:auto",
-          "meanMs": 1.4487776092627054,
-          "rmePct": 2.5484549012894018,
-          "samples": 691
+          "meanMs": 1.2211220170944708,
+          "rmePct": 2.045187074418928,
+          "samples": 819
         },
         {
           "cellLabel": "fieldIndex:off",
-          "meanMs": 6.210006179011186,
-          "rmePct": 7.039207862658597,
-          "samples": 162
+          "meanMs": 6.233683204969968,
+          "rmePct": 1.5864405742027607,
+          "samples": 161
         }
       ],
       "scenarioId": "range-rule-query",
@@ -419,15 +469,15 @@
       "outcomes": [
         {
           "cellLabel": "fieldIndex:auto",
-          "meanMs": 2.000404345999878,
-          "rmePct": 3.167251292722827,
-          "samples": 500
+          "meanMs": 1.9119593778624369,
+          "rmePct": 0.4155650747521657,
+          "samples": 524
         },
         {
           "cellLabel": "fieldIndex:off",
-          "meanMs": 0.6566125206824421,
-          "rmePct": 0.3176188093542375,
-          "samples": 1523
+          "meanMs": 0.6702350421971381,
+          "rmePct": 0.24915961418571497,
+          "samples": 1493
         }
       ],
       "scenarioId": "range-index-build",
@@ -438,15 +488,15 @@
       "outcomes": [
         {
           "cellLabel": "fieldIndex:auto",
-          "meanMs": 34.43556386666314,
-          "rmePct": 1.4677755121208365,
-          "samples": 30
+          "meanMs": 36.51787053571753,
+          "rmePct": 1.7170606670070767,
+          "samples": 28
         },
         {
           "cellLabel": "fieldIndex:off",
-          "meanMs": 11.289277629213595,
-          "rmePct": 1.8675742086546276,
-          "samples": 89
+          "meanMs": 12.147457204818734,
+          "rmePct": 0.8244644553288599,
+          "samples": 83
         }
       ],
       "scenarioId": "range-index-build",
@@ -457,21 +507,21 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 5.485220426228691,
-          "rmePct": 0.5150313751577915,
-          "samples": 183
+          "meanMs": 5.7655129367820175,
+          "rmePct": 0.9490482532460354,
+          "samples": 174
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 5.564537294445392,
-          "rmePct": 0.813680322482598,
-          "samples": 180
+          "meanMs": 5.8220142500001595,
+          "rmePct": 1.036086004645385,
+          "samples": 172
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 4.299861957081129,
-          "rmePct": 0.39288465101325243,
-          "samples": 233
+          "meanMs": 4.686067761681843,
+          "rmePct": 0.9845583479517613,
+          "samples": 214
         }
       ],
       "scenarioId": "words-index-build",
@@ -482,21 +532,21 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 95.38352245454867,
-          "rmePct": 9.56541353231011,
-          "samples": 11
+          "meanMs": 89.20076024999676,
+          "rmePct": 1.1124789996106488,
+          "samples": 12
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 89.10746533332954,
-          "rmePct": 3.6123057377528855,
+          "meanMs": 90.04987158333095,
+          "rmePct": 1.4424364835755672,
           "samples": 12
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 70.49353333333275,
-          "rmePct": 1.4806025156226563,
-          "samples": 15
+          "meanMs": 73.9725474285681,
+          "rmePct": 1.2281686266000582,
+          "samples": 14
         }
       ],
       "scenarioId": "words-index-build",
@@ -507,21 +557,21 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 1.845737922509572,
-          "rmePct": 0.4060792093907214,
-          "samples": 542
+          "meanMs": 1.9769276205539217,
+          "rmePct": 0.6237352288400171,
+          "samples": 506
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 26.00105553845732,
-          "rmePct": 0.3259559119884089,
-          "samples": 39
+          "meanMs": 26.598189631580393,
+          "rmePct": 1.2316964488021378,
+          "samples": 38
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 1.8551253055554873,
-          "rmePct": 0.3743251813241121,
-          "samples": 540
+          "meanMs": 1.9974351417163607,
+          "rmePct": 0.7483610036407502,
+          "samples": 501
         }
       ],
       "scenarioId": "substring-index-build",
@@ -532,21 +582,21 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 38.09373303703829,
-          "rmePct": 9.571671384473758,
-          "samples": 27
+          "meanMs": 34.32257089999719,
+          "rmePct": 0.9915556460326778,
+          "samples": 30
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 419.51882287499757,
-          "rmePct": 2.0657563589829238,
+          "meanMs": 401.1603176249919,
+          "rmePct": 1.937231528448871,
           "samples": 8
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 32.0042044062493,
-          "rmePct": 0.7218466558096196,
-          "samples": 32
+          "meanMs": 34.772314620692015,
+          "rmePct": 1.3901935434171424,
+          "samples": 29
         }
       ],
       "scenarioId": "substring-index-build",
@@ -557,21 +607,71 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 0.37490706521766765,
-          "rmePct": 0.6316342748791165,
-          "samples": 2668
+          "meanMs": 1.558158887850475,
+          "rmePct": 0.8342782623183361,
+          "samples": 642
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 0.3724886268154884,
-          "rmePct": 0.6754401121839301,
-          "samples": 2685
+          "meanMs": 22.321808333334054,
+          "rmePct": 0.9164018346616737,
+          "samples": 45
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 8.247604532787802,
-          "rmePct": 0.9303285696588821,
-          "samples": 122
+          "meanMs": 1.5018262537532754,
+          "rmePct": 0.524880921101974,
+          "samples": 666
+        }
+      ],
+      "scenarioId": "short-index-build",
+      "scenarioTitle": "First two-character search after a data load",
+      "tierName": "10k"
+    },
+    {
+      "outcomes": [
+        {
+          "cellLabel": "textIndex:auto",
+          "meanMs": 28.82110362857181,
+          "rmePct": 1.595897632375971,
+          "samples": 35
+        },
+        {
+          "cellLabel": "textIndex:on",
+          "meanMs": 320.2240730000085,
+          "rmePct": 0.6328166127374012,
+          "samples": 8
+        },
+        {
+          "cellLabel": "textIndex:off",
+          "meanMs": 28.557354249996322,
+          "rmePct": 1.242095481380906,
+          "samples": 36
+        }
+      ],
+      "scenarioId": "short-index-build",
+      "scenarioTitle": "First two-character search after a data load",
+      "tierName": "150k"
+    },
+    {
+      "outcomes": [
+        {
+          "cellLabel": "textIndex:auto",
+          "meanMs": 0.38259869127763385,
+          "rmePct": 0.7412047616673795,
+          "samples": 2614
+        },
+        {
+          "cellLabel": "textIndex:on",
+          "meanMs": 0.3868241759476122,
+          "rmePct": 0.8356020815883464,
+          "samples": 2586
+        },
+        {
+          "cellLabel": "textIndex:off",
+          "meanMs": 8.987646866071634,
+          "rmePct": 1.2602171068782828,
+          "samples": 112
         }
       ],
       "scenarioId": "fuzzy-search-strict",
@@ -582,20 +682,20 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 6.305370056603591,
-          "rmePct": 1.0502528895664995,
-          "samples": 159
+          "meanMs": 7.209082992806049,
+          "rmePct": 1.5412397329131573,
+          "samples": 139
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 6.228647515527876,
-          "rmePct": 0.8196763710145666,
-          "samples": 161
+          "meanMs": 7.252398260870141,
+          "rmePct": 1.3143242606204708,
+          "samples": 138
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 147.47662112499938,
-          "rmePct": 1.8560823393078023,
+          "meanMs": 153.16997912499798,
+          "rmePct": 0.7377788021478987,
           "samples": 64
         }
       ],
@@ -607,21 +707,21 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 13.670958932433306,
-          "rmePct": 4.44525499160576,
-          "samples": 74
+          "meanMs": 14.577517507245606,
+          "rmePct": 1.2160173280834916,
+          "samples": 69
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 13.255598684211067,
-          "rmePct": 0.7456685739457347,
-          "samples": 76
+          "meanMs": 14.595940782605888,
+          "rmePct": 0.9692825182471659,
+          "samples": 69
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 13.190116710525068,
-          "rmePct": 0.6612382642289263,
-          "samples": 76
+          "meanMs": 14.444350028573533,
+          "rmePct": 0.9560457412619383,
+          "samples": 70
         }
       ],
       "scenarioId": "fuzzy-search-loose",
@@ -632,20 +732,20 @@
       "outcomes": [
         {
           "cellLabel": "textIndex:auto",
-          "meanMs": 224.03470643750052,
-          "rmePct": 1.071746944057207,
+          "meanMs": 233.4466296718733,
+          "rmePct": 0.48138732014703595,
           "samples": 64
         },
         {
           "cellLabel": "textIndex:on",
-          "meanMs": 224.70980407812442,
-          "rmePct": 1.3695828462001374,
+          "meanMs": 232.91991734374915,
+          "rmePct": 0.4490468357838813,
           "samples": 64
         },
         {
           "cellLabel": "textIndex:off",
-          "meanMs": 223.47408468749921,
-          "rmePct": 1.1194024896376082,
+          "meanMs": 233.95468235937557,
+          "rmePct": 0.4446454906610883,
           "samples": 64
         }
       ],
@@ -657,9 +757,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 0.07556552742928968,
-          "rmePct": 0.3169820676892928,
-          "samples": 13234
+          "meanMs": 0.07981058324024091,
+          "rmePct": 0.6889015640919472,
+          "samples": 12530
         }
       ],
       "scenarioId": "replay-action-log-50",
@@ -670,9 +770,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 0.07592349164903887,
-          "rmePct": 0.33211583470817996,
-          "samples": 13172
+          "meanMs": 0.07936675746023897,
+          "rmePct": 0.6330618638559706,
+          "samples": 12600
         }
       ],
       "scenarioId": "replay-action-log-50",
@@ -683,9 +783,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 7.654124748092393,
-          "rmePct": 0.5300552443014978,
-          "samples": 131
+          "meanMs": 7.945026515872172,
+          "rmePct": 0.8160967666955901,
+          "samples": 126
         }
       ],
       "scenarioId": "replay-action-log",
@@ -696,9 +796,9 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 7.673026396946949,
-          "rmePct": 0.28289197242529246,
-          "samples": 131
+          "meanMs": 8.01506964800134,
+          "rmePct": 0.7830945053986114,
+          "samples": 125
         }
       ],
       "scenarioId": "replay-action-log",
@@ -709,8 +809,8 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 1682.8982605000058,
-          "rmePct": 1.2621031000898146,
+          "meanMs": 1652.0429309843764,
+          "rmePct": 0.7911989065957586,
           "samples": 64
         }
       ],
@@ -722,8 +822,8 @@
       "outcomes": [
         {
           "cellLabel": "defaults",
-          "meanMs": 1813.30030334376,
-          "rmePct": 1.120747039929524,
+          "meanMs": 1929.7868027500076,
+          "rmePct": 0.8122809802877823,
           "samples": 64
         }
       ],

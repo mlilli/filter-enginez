@@ -46,6 +46,7 @@ import {
 	type TextIndexMode,
 } from './accelerationModes.js';
 import { catchUpBitmaps } from './catchUpBitmaps.js';
+import { freePostings } from './postings.js';
 import { createRoaringBitmap, isBitmapAccelerationReady } from './roaringInit.js';
 import { RuleIndexes } from './RuleIndexes.js';
 
@@ -129,7 +130,9 @@ export class BitmapIndex<T> {
 	 * Get (lazily building if needed) the bitmap for a rule.
 	 *
 	 * @param ruleId - The rule id to fetch the bitmap for. Must be currently registered.
-	 * @returns A bitmap whose set bits are the source-data indices passing the rule
+	 * @returns A bitmap whose set bits are the source-data indices passing the rule. The index's own: read it
+	 *   at once, or `clone()` it to keep it. It is freed, and then reads as empty, once the rule or the source
+	 *   data is replaced; an in-place change edits it.
 	 * @throws If `ruleId` isn't currently registered in the store
 	 */
 	getBitmap(ruleId: RuleId): RoaringBitmap32 {
@@ -183,38 +186,11 @@ export class BitmapIndex<T> {
 			return all;
 		}
 
-		// Start with a clone of the smallest bitmap (smallest-first → fastest AND chain). Bitmaps hold slots;
-		// the answer is positions, in the same order (`SourceSlots`).
-		const ruleIds = [...rules.keys()];
-		const bitmapsForRules = ruleIds.map((id) => this.getBitmap(id));
+		const passing = this._intersectActive();
+		const slots = passing.toUint32Array();
 
-		bitmapsForRules.sort((a, b) => a.size - b.size);
-
-		const [smallest] = bitmapsForRules;
-
-		/* v8 ignore next 3 -- defensive: rules.size > 0 checked above, so `smallest` is always defined; guard keeps access type-safe */
-		if (smallest === undefined) {
-			return new Uint32Array(0);
-		}
-		const accumulator = smallest.clone();
-
-		for (let i = 1; i < bitmapsForRules.length; i++) {
-			const next = bitmapsForRules[i];
-
-			/* v8 ignore next 3 -- defensive: noUncheckedIndexedAccess guard; bitmapsForRules is dense */
-			if (next === undefined) {
-				continue;
-			}
-			accumulator.andInPlace(next);
-			if (accumulator.size === 0) {
-				break;
-			} // Short-circuit on empty intersection.
-		}
-
-		const slots = accumulator.toArray();
-
-		// The clone is this call's own: freed now, not left for the garbage collector (see `RoaringBitmap32.dispose`).
-		accumulator.dispose();
+		// This call's own set: freed now, not left for the garbage collector (see `RoaringBitmap32.dispose`).
+		passing.dispose();
 
 		return this._store.slots.positionsOf(slots);
 	}
@@ -231,22 +207,51 @@ export class BitmapIndex<T> {
 	 * @returns Passing indices, ascending — identical to the predicate evaluator's — or `null`
 	 */
 	tryComputeResults(): Uint32Array | null {
+		return this._canCompute() ? this.computeResults() : null;
+	}
+
+	/**
+	 * How many items pass, counted from the bitmaps without listing them — or `null` exactly when
+	 * {@link BitmapIndex.tryComputeResults} declines.
+	 *
+	 * @returns The count, or `null`
+	 */
+	tryCountResults(): number | null {
+		if (!this._canCompute()) {
+			return null;
+		}
+		this._invalidateIfVersionChanged();
+		if (this._store.rules.value.size === 0) {
+			return this._store.sourceData.value.length;
+		}
+		const passing = this._intersectActive();
+		const count = passing.size;
+
+		passing.dispose();
+
+		return count;
+	}
+
+	/**
+	 * Whether the AND of the active rules' bitmaps is the engine's answer: no expression, no working set of
+	 * its own, rules composed only by AND, and bitmaps engaged.
+	 *
+	 * @returns `true` when it is
+	 */
+	private _canCompute(): boolean {
 		const store = this._store;
 
-		if (store.expression.value !== null || store.workingSet.value !== store.sourceData.value) {
-			return null;
-		}
-		if (!isConjunctive(store.rules.value.keys(), store.groups.value) || !this.shouldUseBitmap()) {
-			return null;
-		}
-
-		return this.computeResults();
+		return store.expression.value === null
+			&& store.workingSet.value === store.sourceData.value
+			&& isConjunctive(store.rules.value.keys(), store.groups.value)
+			&& this.shouldUseBitmap();
 	}
 
 	/**
 	 * Build a one-off bitmap for an arbitrary rule over the current source data, through the same
 	 * routes a registered rule's bitmap takes (R-tree for geo, inverted index for text, predicate
-	 * scan otherwise). Not cached. Used by the exclusion graph for a hypothetical candidate rule.
+	 * scan otherwise). Not cached: the caller owns it, and disposes it. Used by the exclusion graph for a
+	 * hypothetical candidate rule.
 	 * Requires bitmaps to be engaged ({@link BitmapIndex.isReady}).
 	 */
 	buildEphemeralBitmap(rule: FilterRule): RoaringBitmap32 {
@@ -362,12 +367,13 @@ export class BitmapIndex<T> {
 
 	/** Invalidate the cached bitmap for a specific rule (on rule change). */
 	invalidateRule(ruleId: RuleId): void {
+		this._bitmaps.get(ruleId)?.dispose();
 		this._bitmaps.delete(ruleId);
 	}
 
 	/** Clear all bitmaps and indexes (on source-data change / reset). */
 	clear(): void {
-		this._bitmaps.clear();
+		this._freeBitmaps();
 		this._indexes.clear();
 		this._sequence = null;
 	}
@@ -378,6 +384,47 @@ export class BitmapIndex<T> {
 	}
 
 	// ─── Internal ──────────────────────────────────────────────────────────
+
+	// #region docs:bitmap-intersect
+	/**
+	 * The slots passing every active rule: the AND of their bitmaps.
+	 *
+	 * @returns A fresh bitmap the caller owns, and disposes
+	 */
+	private _intersectActive(): RoaringBitmap32 {
+		const rules = this._store.rules.value;
+
+		// Start with a clone of the smallest bitmap (smallest-first → fastest AND chain). Bitmaps hold slots;
+		// the answer is positions, in the same order (`SourceSlots`).
+		const ruleIds = [...rules.keys()];
+		const bitmapsForRules = ruleIds.map((id) => this.getBitmap(id));
+
+		bitmapsForRules.sort((a, b) => a.size - b.size);
+
+		const [smallest] = bitmapsForRules;
+
+		/* v8 ignore next 3 -- defensive: rules.size > 0 checked above, so `smallest` is always defined; guard keeps access type-safe */
+		if (smallest === undefined) {
+			return createRoaringBitmap();
+		}
+		const accumulator = smallest.clone();
+
+		for (let i = 1; i < bitmapsForRules.length; i++) {
+			const next = bitmapsForRules[i];
+
+			/* v8 ignore next 3 -- defensive: noUncheckedIndexedAccess guard; bitmapsForRules is dense */
+			if (next === undefined) {
+				continue;
+			}
+			accumulator.andInPlace(next);
+			if (accumulator.size === 0) {
+				break;
+			} // Short-circuit on empty intersection.
+		}
+
+		return accumulator;
+	}
+	// #endregion docs:bitmap-intersect
 
 	/**
 	 * The items some slots hold, in slot order, which is source order.
@@ -417,6 +464,16 @@ export class BitmapIndex<T> {
 			&& this.isReady;
 	}
 
+	/**
+	 * Free every rule's bitmap. The garbage collector does not see WebAssembly memory, and frees nothing
+	 * while a loop holds the thread: left to it, the bitmaps of rules changed again and again fill that
+	 * memory.
+	 */
+	private _freeBitmaps(): void {
+		freePostings(this._bitmaps);
+		this._bitmaps.clear();
+	}
+
 	// #region docs:bitmap-lazy-build
 	/**
 	 * Bring the cached bitmaps up to date with the source data: recheck the slots an in-place change touched
@@ -436,7 +493,7 @@ export class BitmapIndex<T> {
 		const changes = this._sequence === null ? null : slots.changesSince(this._sequence);
 
 		if (changes === null) {
-			this._bitmaps.clear();
+			this._freeBitmaps();
 		} else {
 			catchUpBitmaps(this._bitmaps, this._store.rules.value, changes);
 		}

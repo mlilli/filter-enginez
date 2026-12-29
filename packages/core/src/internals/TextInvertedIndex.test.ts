@@ -1,10 +1,11 @@
 /**
- * Unit tests for {@link TextInvertedIndex} — the word + trigram posting maps directly (the
+ * Unit tests for {@link TextInvertedIndex} — the word and gram posting maps directly (the
  * bitmap-index integration + rule-equivalence property tests live in `BitmapIndex.text.test.ts`).
  *
  * @remarks
  * Covers `queryAllWords` (exact AND, absent word → empty, disjoint short-circuit, empty query),
- * `queryEveryTrigram` (the AND of trigram postings, across words; absent trigram or none → empty),
+ * `queryEveryGram` (the AND of gram postings of one to three characters, across words; absent gram or none →
+ * empty; only the lengths asked for are built),
  * `queryFuzzyCandidates` (superset counting, absent-trigram skip, the min-shared threshold),
  * `isReady` (fresh / words-only / trigrams-only), `clear`, source-data-version rebuild, and the
  * build-time skips of hole items + non-string fields. Drives a real WASM-initialized Roaring
@@ -12,7 +13,7 @@
  */
 
 // cspell:ignore leatherx
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { distinctTrigrams } from '../lib/textTokens.js';
 import { Dispatcher } from '../store/Dispatcher.js';
@@ -73,15 +74,35 @@ describe('TextInvertedIndex.queryAllWords', () => {
 	});
 });
 
-describe('TextInvertedIndex.queryEveryTrigram', () => {
+describe('TextInvertedIndex.queryEveryGram', () => {
 	it('keeps the items holding every trigram, across words too', () => {
-		expect(sorted(makeIndex().queryEveryTrigram(['lea', 'eat']).toArray())).toEqual([0, 2]);
-		expect(sorted(makeIndex().queryEveryTrigram(['oak', 'k l']).toArray())).toEqual([0]);
+		expect(makeIndex().queryEveryGram(['lea', 'eat']).toArray()).toEqual([0, 2]);
+		expect(makeIndex().queryEveryGram(['oak', 'k l']).toArray()).toEqual([0]);
 	});
 
-	it('returns empty when a trigram is absent, or none is asked', () => {
-		expect(makeIndex().queryEveryTrigram(['oak', 'zzz']).toArray()).toEqual([]);
-		expect(makeIndex().queryEveryTrigram([]).toArray()).toEqual([]);
+	it('keeps the items holding a gram of one or two characters, and mixes lengths', () => {
+		expect(makeIndex().queryEveryGram(['v']).toArray()).toEqual([1]);
+		expect(makeIndex().queryEveryGram(['l']).toArray()).toEqual([0, 1, 2]);
+		expect(makeIndex().queryEveryGram(['le']).toArray()).toEqual([0, 2]);
+		expect(makeIndex().queryEveryGram(['k', 'le', 'oak']).toArray()).toEqual([0]);
+	});
+
+	it('returns empty when a gram is absent, or none is asked', () => {
+		expect(makeIndex().queryEveryGram(['oak', 'zzz']).toArray()).toEqual([]);
+		expect(makeIndex().queryEveryGram(['z']).toArray()).toEqual([]);
+		expect(makeIndex().queryEveryGram([]).toArray()).toEqual([]);
+	});
+
+	it('builds only the lengths asked for', () => {
+		const text = vi.fn(getText);
+		const index = new TextInvertedIndex<Doc>(new InternalStore<Doc>(DOCS), text);
+
+		index.queryEveryGram(['oak']);
+		expect(text).toHaveBeenCalledTimes(DOCS.length);
+		index.queryEveryGram(['lea', 'eat']);
+		expect(text).toHaveBeenCalledTimes(DOCS.length);
+		index.queryEveryGram(['oa']);
+		expect(text).toHaveBeenCalledTimes(2 * DOCS.length);
 	});
 });
 
@@ -121,11 +142,12 @@ describe('TextInvertedIndex.isReady / clear', () => {
 		expect(index.isReady).toBe(true);
 	});
 
-	it('clear() drops both posting maps', () => {
+	it('clear() drops every posting map', () => {
 		const index = makeIndex();
 
 		index.queryAllWords(['oak']);
 		index.queryFuzzyCandidates([...distinctTrigrams('oak')], 1);
+		index.queryEveryGram(['o', 'ak']);
 		index.clear();
 		expect(index.isReady).toBe(false);
 	});

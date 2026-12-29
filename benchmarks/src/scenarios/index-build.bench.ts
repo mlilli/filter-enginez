@@ -5,8 +5,8 @@
  * @remarks
  * The other index scenarios time a changed filter over indexes already built. These time the other end: a
  * field's first two ranges (with `fieldIndex:auto` the first scans and the second builds the values in
- * order), and the first search of long text (which builds the word or trigram postings when the index
- * engages).
+ * order), and the first search of long text (which builds the word or character-gram postings when the
+ * index engages).
  *
  * @packageDocumentation
  */
@@ -99,4 +99,14 @@ export const substringIndexBuildScenario = coldScenario(
 		title: 'First substring search after a data load',
 	},
 	[new TextSearchRule(notes, { mode: 'tokenized', query: 'cherr' })],
+);
+
+export const shortIndexBuildScenario = coldScenario(
+	{
+		axis: 'textIndex',
+		description: 'The first two-character search after a data load — the build of the postings vs a scan.',
+		id: 'short-index-build',
+		title: 'First two-character search after a data load',
+	},
+	[new TextSearchRule(notes, { mode: 'substring', query: 'ch' })],
 );

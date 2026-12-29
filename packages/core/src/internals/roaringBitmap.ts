@@ -92,6 +92,12 @@ export interface RoaringBitmap32 {
 	 * @returns A new array
 	 */
 	toArray(): number[];
+	/**
+	 * The integers, ascending, copied out of WebAssembly memory in one go.
+	 *
+	 * @returns A new typed array, which owns its buffer
+	 */
+	toUint32Array(): Uint32Array;
 }
 
 /** The constructor of `roaring-wasm`'s `RoaringBitmap32`, as the engine calls it. */

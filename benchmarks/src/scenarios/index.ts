@@ -11,7 +11,12 @@ import { rangeRuleQueryScenario, valueRuleQueryScenario } from './field-index-qu
 import { filterIntersectionScenario } from './filter-intersection.bench.js';
 import { fuzzyLooseScenario, fuzzyStrictScenario } from './fuzzy-search-query.bench.js';
 import { geoRadiusQueryScenario } from './geo-radius-query.bench.js';
-import { rangeIndexBuildScenario, substringIndexBuildScenario, wordsIndexBuildScenario } from './index-build.bench.js';
+import {
+	rangeIndexBuildScenario,
+	shortIndexBuildScenario,
+	substringIndexBuildScenario,
+	wordsIndexBuildScenario,
+} from './index-build.bench.js';
 import {
 	replayActionLog5000Scenario,
 	replayActionLog50Scenario,
@@ -19,7 +24,7 @@ import {
 } from './replay-action-log.bench.js';
 import { similarityFindScenario } from './similarity-find.bench.js';
 import { simulatePerOptionScenario } from './simulate-per-option.bench.js';
-import { substringSearchQueryScenario } from './substring-search-query.bench.js';
+import { shortSearchQueryScenario, substringSearchQueryScenario } from './substring-search-query.bench.js';
 import { textSearchQueryScenario } from './text-search-query.bench.js';
 
 /** Every registered benchmark scenario, in the order they appear in the report. */
@@ -31,11 +36,13 @@ export const scenarios: readonly Scenario[] = [
 	geoRadiusQueryScenario,
 	textSearchQueryScenario,
 	substringSearchQueryScenario,
+	shortSearchQueryScenario,
 	valueRuleQueryScenario,
 	rangeRuleQueryScenario,
 	rangeIndexBuildScenario,
 	wordsIndexBuildScenario,
 	substringIndexBuildScenario,
+	shortIndexBuildScenario,
 	fuzzyStrictScenario,
 	fuzzyLooseScenario,
 	replayActionLog50Scenario,

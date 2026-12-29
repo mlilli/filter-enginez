@@ -69,6 +69,7 @@ Each scenario declares its **applicable axes**, so degenerate cells collapse (th
 | `geo-radius-query`       | "Within X km of Y" — R-tree vs haversine scan                       | live   |
 | `text-search-query`      | Whole-word `allWords` via the Roaring inverted text index vs scan   | live   |
 | `substring-search-query` | Substring `tokenized` via trigram narrowing plus a match vs scan    | live   |
+| `short-search-query`     | A two-character `substring` search via its posting vs scan          | live   |
 | `value-rule-query`       | A changed set of values (`InSetRule`) via value postings vs scan    | live   |
 | `range-rule-query`       | A changed numeric band (`RangeRule`) via values in order vs scan    | live   |
 | `fuzzy-search-strict`    | Typo-tolerant search (t=0.2) — trigram candidate pre-filter vs Fuse | live   |

@@ -58,7 +58,7 @@ const engine = createFilterEngine<Wine>({ sourceData: wines });
 ```
 
 **Skipping it changes speed, never answers.** Results are identical either way; without the bitmaps the filter
-intersection measured here runs 58.5× slower at 10k items (`filter-intersection`), and uncached `simulate()` about 210×
+intersection measured here runs 95.4× slower at 10k items (`filter-intersection`), and uncached `simulate()` about 185×
 slower (`simulate-per-option`). The readiness gate exists so an app whose roaring-wasm chunk or WASM asset is still in
 flight on the first ticks of page load keeps working rather than throwing; there is no warning when the init is missing,
 so check for it:
@@ -126,24 +126,25 @@ exclusion graph is built from bitmaps, so `bitmap: 'off'` turns those four off t
 
 | Layer             | Workload                                 | Off → On, 10k | Off → On, 150k |
 | ----------------- | ---------------------------------------- | ------------- | -------------- |
-| `bitmap`          | filter intersection                      | **58.5×**     | **33.7×**      |
-| `spatialIndex`    | geo radius query                         | **283.6×**    | **257.6×**     |
-| `textIndex`       | text search, `'allWords'`                | **485.8×**    | **416.2×**     |
-| `textIndex: 'on'` | text search, `'tokenized'`               | **9.3×**      | **10.2×**      |
-| `textIndex`       | fuzzy search, threshold 0.2              | **22.0×**     | **23.4×**      |
+| `bitmap`          | filter intersection                      | **95.4×**     | **91.0×**      |
+| `spatialIndex`    | geo radius query                         | **298.8×**    | **274.4×**     |
+| `textIndex`       | text search, `'allWords'`                | **1,203×**    | **1,729×**     |
+| `textIndex: 'on'` | text search, `'tokenized'`               | **10.0×**     | **9.2×**       |
+| `textIndex: 'on'` | text search, `'substring'`, 2 characters | **225.3×**    | **284.4×**     |
+| `textIndex`       | fuzzy search, threshold 0.2              | **23.5×**     | **21.2×**      |
 | `textIndex`       | fuzzy search, threshold 0.4              | 1.0×          | 1.0×           |
-| `fieldIndex`      | a changed set of values                  | **52.5×**     | **39.0×**      |
-| `fieldIndex`      | a changed numeric range                  | **5.7×**      | **4.3×**       |
+| `fieldIndex`      | a changed set of values                  | **118.2×**    | **139.3×**     |
+| `fieldIndex`      | a changed numeric range                  | **7.3×**      | **5.1×**       |
 | `simulationCache` | simulate-per-option                      | **1.7×**      | **9.3×**       |
-| `exclusionGraph`  | simulate-per-option, bitmaps on, no memo | 1.0×          | 1.1×           |
+| `exclusionGraph`  | simulate-per-option, bitmaps on, no memo | 1.0×          | 1.0×           |
 
 Four of those rows deserve a closer look.
 
 ### `simulationCache` grows with the data, and it is on by default
 
 1.7× at 10k and **9.3× at 150k**: the memo turns each repeated question into a map lookup, flat at about **0.08 ms**
-from 10k to 150k, while answering afresh grows with the data — **0.75 ms at 150k** with bitmaps, each option's bitmap
-read from the field's value postings and ANDed. Without bitmaps the same questions cost **475 ms** at 150k, about 29
+from 10k to 150k, while answering afresh grows with the data — **0.78 ms at 150k** with bitmaps, each option's bitmap
+read from the field's value postings and ANDed. Without bitmaps the same questions cost **429 ms** at 150k, about 26
 frames at 60 Hz for one hover. Keep it on outside a benchmark.
 
 The cache is a fixed-size LRU of **100** results, each carrying a **5**-item preview sample (`SimulationResult.sample`);
@@ -152,26 +153,26 @@ number of distinct hypotheticals a UI can ask about between two filter changes b
 
 ### `exclusionGraph` pays off in direct queries, not in `simulate()`
 
-In the simulate benchmark the graph reads 1.0× at 10k (0.130 ms lazy against 0.125 ms off) and 1.1× at 150k, a
-difference inside that cell's ±7% margin. That is the expected reading: `simulate()` consults the graph only once it is
-built, and `'lazy'` builds it only when something queries it directly, so a pure simulate workload never builds it.
-Where the graph pays is its O(1) direct queries — `engine.exclusionGraph.areExclusive(a, b)` and `getExclusions(id)` —
-for "grey out the filters incompatible with this one".
+In the simulate benchmark the graph reads 1.0× at both sizes (0.141 ms lazy against 0.136 ms off at 10k). That is the
+expected reading: `simulate()` consults the graph only once it is built, and `'lazy'` builds it only when something
+queries it directly, so a pure simulate workload never builds it. Where the graph pays is its O(1) direct queries —
+`engine.exclusionGraph.areExclusive(a, b)` and `getExclusions(id)` — for "grey out the filters incompatible with this
+one".
 
 `'eager'` keeps the graph built: the engine rebuilds it after construction and after every rule or data change, which
 moves the build cost onto each filter change and makes the `simulate()` short-circuit available.
 `engine.precomputeExclusions()` builds it once, on demand — call it in idle time after data load if the first direct
 query feels slow.
 
-### `textIndex` is worth 400× for `allWords` and nothing for a loose fuzzy threshold
+### `textIndex` is worth over 1,000× for `allWords` and nothing for a loose fuzzy threshold
 
-The two fuzzy rows are the interesting pair. At threshold **0.2** the index is worth 22.0× at 10k and 23.4× at 150k; at
-**0.4** it is worth 1.0× — the means sit within 4% of each other, index on or off, at both sizes.
+The two fuzzy rows are the interesting pair. At threshold **0.2** the index is worth 23.5× at 10k and 21.2× at 150k; at
+**0.4** it is worth 1.0× — the means sit within 2% of each other, index on or off, at both sizes.
 
 That is the trigram bound proving nothing. The index prunes fuzzy candidates by a _sound_ lower bound on trigram overlap
 before the exact Fuse confirm, and at a loose threshold the bound is zero, so the query plan bypasses the index and runs
 the same scan as `'off'`: one Fuse search over the whole collection, through a Fuse index the rule builds once per
-collection and keeps for as long as it lives. That row is the guardrail that the bypass costs nothing: about 224 ms at
+collection and keeps for as long as it lives. That row is the guardrail that the bypass costs nothing: about 233 ms at
 150k is the cost of a loose fuzzy search however you index it, and the setting that changes it is the threshold.
 
 At a strict threshold, what the index saves depends on how rare the query's trigrams are. The benchmark's `tobaco` keeps
@@ -188,27 +189,32 @@ index for that fold, a cost paid once per field and fold, after which it is shar
 The other `TextSearchRule` modes — `'tokenized'`, `'substring'`, `'exact'`, `'startsWith'`, `'endsWith'` — scan under
 `'auto'`. With `'on'` they narrow to the items holding every trigram of the query (of each token, for `'tokenized'`) and
 match only those, against text the index keeps folded, so a search costs what it finds rather than what is stored: the
-benchmark's `cherr`, a part of common descriptors, is 9.3× faster at 10k and 10.2× at 150k. A query shorter than three
-characters, or whose every token is, has no trigram to narrow by and scans.
+benchmark's `cherr`, a part of common descriptors, is 10.0× faster at 10k and 9.2× at 150k.
 
-The price is the first search, which builds the trigram postings: 26.0 ms against 1.9 ms for a scan at 10k, 420 ms
-against 32.0 ms at 150k (`substring-index-build`), and more over longer text. It is paid again after every
-`setSourceData`, though not after `applySourceChanges`. Turn it on for a corpus that is loaded once and searched many
-times, and leave `'auto'` for one that is replaced often or searched now and then.
+A `'substring'` query of one, two or three characters, or a `'tokenized'` one whose every token is that short, needs no
+match at all: the index keeps the items holding each run of one, two and three characters, and that list is the answer.
+A search for `ch` takes 0.007 ms against 1.5 ms for a scan at 10k, and 0.10 ms against 29 ms at 150k
+(`short-search-query`).
+
+The price is the first search of each length, which builds that length's postings. For trigrams that is 26.6 ms against
+2.0 ms for a scan at 10k, and 401 ms against 34.3 ms at 150k (`substring-index-build`); for two characters, 22.3 ms
+against 1.6 ms, and 320 ms against 28.8 ms (`short-index-build`); and more over longer text. It is paid again after
+every `setSourceData`, though not after `applySourceChanges`. Turn it on for a corpus that is loaded once and searched
+many times, and leave `'auto'` for one that is replaced often or searched now and then.
 
 ### `fieldIndex` makes a changed filter cost what it returns
 
 The value and range rules read their bitmap from indexes kept for each field: `InSetRule`, `InSetofSetsRule`,
 `ValueRule` and `BooleanRule` from the field's value postings, `RangeRule`, `NumericComparisonRule` and `DateRangeRule`
-from its values kept in order. A changed set of three countries is **52.5×** faster at 10k and **39.0×** at 150k; a
-changed price band **5.7×** and **4.3×** — the band holds about three wines in ten, and a range costs a binary search
+from its values kept in order. A changed set of three countries is **118.2×** faster at 10k and **139.3×** at 150k; a
+changed price band **7.3×** and **5.1×** — the band holds about three wines in ten, and a range costs a binary search
 plus the items inside it, so the gain is largest for a narrow range. Every answer is the predicate's: a subclass of one
 of these rules, or a config changed to a shape the index cannot compare, is scanned as before. The same postings are
 what make an uncached `simulate()` over a field's options cheap with bitmaps on.
 
 Building an index costs several scans, so `'auto'` does not build one for a filter set once: a field's first rule scans,
-and the second builds. The first two ranges after a data load take 2.0 ms against 0.66 ms for two scans at 10k, and 34.4
-ms against 11.3 ms at 150k (`range-index-build`); every one after that is the faster kind. A `setSourceData`, or a
+and the second builds. The first two ranges after a data load take 1.9 ms against 0.67 ms for two scans at 10k, and 36.5
+ms against 12.1 ms at 150k (`range-index-build`); every one after that is the faster kind. A `setSourceData`, or a
 change of more than 64 items since the field was last filtered, starts the field over.
 
 **Give rules on one field the same extractor.** The engine knows a field by its extractor: a path, or a function's
