@@ -1,5 +1,13 @@
 # @filter-enginez/svelte-signals
 
+## 0.0.10
+
+### Patch Changes
+
+- Updated dependencies [edc8e23]
+  - @filter-enginez/core@0.5.0
+  - @filter-enginez/reactive-signals@0.0.10
+
 ## 0.0.9
 
 ### Patch Changes

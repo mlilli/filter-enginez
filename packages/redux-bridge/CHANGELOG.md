@@ -1,5 +1,12 @@
 # @filter-enginez/redux-bridge
 
+## 0.0.8
+
+### Patch Changes
+
+- Updated dependencies [edc8e23]
+  - @filter-enginez/core@0.5.0
+
 ## 0.0.7
 
 ### Patch Changes

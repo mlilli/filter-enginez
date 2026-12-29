@@ -1,5 +1,12 @@
 # @filter-enginez/mock-data
 
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies [edc8e23]
+  - @filter-enginez/core@0.5.0
+
 ## 0.2.5
 
 ### Patch Changes
