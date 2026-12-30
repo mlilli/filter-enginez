@@ -233,8 +233,8 @@ and (g) notifies subscribers. The dispatcher's own job is (c) alone.
 **The composition.** Three layers, each cheap on its own, each composing:
 
 1. **Roaring Bitmaps** — one compressed bitmap per active rule. Filter intersection = bitwise AND across bitmaps: 0.01
-   ms over the 10k synthetic wine tier and 0.17 ms over the 150k tier, with warm bitmaps (`benchmarks/RESULTS.md`, run
-   of 2026-12-28).
+   ms over the 10k synthetic wine tier and 0.16 ms over the 150k tier, with warm bitmaps (`benchmarks/RESULTS.md`, run
+   of 2026-12-30).
 2. **Mutual Exclusion Graph** — pre-computed pairwise table of rules that share zero items. Lazy by default;
    `engine.precomputeExclusions()` warms it, and `acceleration.exclusionGraph: 'eager'` keeps it warm.
 3. **Memoized Simulation** — `simulate({ withRule: X })` results cached in an LRU (100 entries), keyed by the
@@ -245,7 +245,7 @@ and (g) notifies subscribers. The dispatcher's own job is (c) alone.
 intersection fast, so simulation per option becomes a bitmap build plus an AND. The exclusion graph answers "do these
 two rules share any item?" in O(1) once built. The memoization layer returns the answer outright when the same
 hypothetical is asked again. Measured over 40 options on a 10k corpus (`benchmarks/RESULTS.md`, `simulate-per-option`):
-26.1 ms on the predicate path, 0.14 ms with bitmaps (each option's bitmap read from the field's value postings, §8b),
+25.3 ms on the predicate path, 0.12 ms with bitmaps (each option's bitmap read from the field's value postings, §8b),
 0.08 ms from the cache.
 
 §6 covers each layer's implementation.
@@ -3686,13 +3686,13 @@ For each of 20 color options:
     └─ cache.set(key, result)
 ```
 
-Measured by `simulate-per-option` (`benchmarks/RESULTS.md`: 40 options of one field, two standing rules) on 2026-12-28,
+Measured by `simulate-per-option` (`benchmarks/RESULTS.md`: 40 options of one field, two standing rules) on 2026-12-30,
 over the synthetic wine tiers of 10k and 150k items:
 
 | Path                                                                  | 10k items | 150k items |
 | --------------------------------------------------------------------- | --------- | ---------- |
-| Predicate evaluator, no cache                                         | 26.1 ms   | 428.6 ms   |
-| Bitmaps, no cache (each candidate's bitmap read from postings, ANDed) | 0.14 ms   | 0.78 ms    |
+| Predicate evaluator, no cache                                         | 25.3 ms   | 385.5 ms   |
+| Bitmaps, no cache (each candidate's bitmap read from postings, ANDed) | 0.12 ms   | 0.68 ms    |
 | Warm cache                                                            | 0.08 ms   | 0.08 ms    |
 
 The exclusion-graph short-circuit is consulted only once the graph is built (`'eager'`, or after
@@ -4346,12 +4346,12 @@ page is large.
 `TEXT_INDEX_AUTO_THRESHOLD` (500, aligned with the bitmap auto-threshold — below it a single scan is sub-millisecond and
 the posting-build cost is not repaid) and serves `allWords` and fuzzy rules; `'on'` engages at any size and serves the
 substring modes too; `'off'` always uses the predicate scan. The first `allWords` search costs about what its scan does
-(`words-index-build`), so `'auto'` takes it; the first substring search of each length costs many scans
+(`words-index-build`), so `'auto'` takes it; the first substring search of each length costs several
 (`substring-index-build`, `short-index-build`), and so does the first after each `setSourceData`, so that trade is the
 consumer's to ask for. The index serves the bitmap build, so it is in effect only while bitmaps are engaged
-(`acceleration.bitmap: 'on'` engages them at any size). Measured on 2026-12-28 over the 150k synthetic wine tier
-(`benchmarks/RESULTS.md`): `allWords` about 1,700×, `tokenized` with `'on'` 9.2×, a two-character `substring` with
-`'on'` 284×, fuzzy@0.2 about 21×, fuzzy@0.4 1.0× (the bypass).
+(`acceleration.bitmap: 'on'` engages them at any size). Measured on 2026-12-30 over the 150k synthetic wine tier
+(`benchmarks/RESULTS.md`): `allWords` about 1,600×, `tokenized` with `'on'` 9.9×, a two-character `substring` with
+`'on'` 294×, fuzzy@0.2 about 23×, fuzzy@0.4 1.0× (the bypass).
 
 ### §8a.3. Constraints both inherit
 
@@ -4426,8 +4426,8 @@ replaced, or the engine destroyed: a loop that changes a rule and never yields g
 would fill WebAssembly memory. Code that keeps a bitmap from `BitmapIndex.getBitmap()` clones it.
 
 Like the text index, the field indexes serve the bitmap build, so they are in effect only while bitmaps are engaged.
-Measured on 2026-12-28 (`benchmarks/RESULTS.md`), each a rule's bitmap rebuilt as a changed filter rebuilds it: a set of
-three countries 118× faster than the scan at 10k items and 139× at 150k; a price band 7.3× and 5.1× (the band holds
+Measured on 2026-12-30 (`benchmarks/RESULTS.md`), each a rule's bitmap rebuilt as a changed filter rebuilds it: a set of
+three countries 124× faster than the scan at 10k items and 136× at 150k; a price band 7.0× and 4.9× (the band holds
 about three wines in ten, and the cost follows what it holds).
 
 ---
@@ -7242,15 +7242,15 @@ cell to time (§15.2).
 
 `RESULTS.md` has one Markdown table per scenario and tier: each cell's mean, its 95% relative margin of error, the
 sample count, a bar scaled to the slowest cell, and the cell's mean as a multiple of the fastest cell's. `results.json`
-holds the same figures unrounded, with the run's `generatedAt` timestamp. An excerpt of the run of 2026-12-28:
+holds the same figures unrounded, with the run's `generatedAt` timestamp. An excerpt of the run of 2026-12-30:
 
 ```markdown
 ### Filter intersection — 10k
 
 | Cell         |      Mean | ± 95% CI | Samples | Relative                                 |
 | :----------- | --------: | -------: | ------: | :--------------------------------------- |
-| `bitmap:on`  | 0.0094 ms |    ±1.1% |  106943 | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 1.0×  |
-| `bitmap:off` | 0.8922 ms |    ±0.4% |    1122 | `████████████████████████████████` 95.4× |
+| `bitmap:on`  | 0.0085 ms |    ±6.8% |  118135 | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 1.0×  |
+| `bitmap:off` | 0.8404 ms |    ±0.2% |    1190 | `████████████████████████████████` 99.3× |
 ```
 
 ---

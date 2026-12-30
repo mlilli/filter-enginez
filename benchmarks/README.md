@@ -16,6 +16,11 @@ pnpm --filter @filter-enginez/benchmarks bench:write   # also write RESULTS.md +
 with `bench:write` on real, quiet hardware; a shared/throttled machine (CI runner, container) produces numbers not worth
 committing.
 
+Judge a run by how its means repeat, not by its widest margins. With the full tier in memory a major garbage collection
+pauses for about 20 ms, so several of the cells under 0.05 ms (`text-search-query`, and the 10k `filter-intersection`
+and `short-search-query` ones) show margins of 4–12% in most full runs, against 1–2% in a `--tiers=10k` run. Over
+repeated full runs on a quiet machine, about four cells in five land within 5% of their median.
+
 Optional flags narrow or speed up a run (pass them after the package's `bench` or `bench:write` script):
 
 ```bash

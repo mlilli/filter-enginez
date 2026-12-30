@@ -5,8 +5,8 @@
  * Per `docs/architecture.md` §6.2. Used for every `GeoProximityRule` bitmap build with a positive
  * radius (unless `acceleration.spatialIndex: 'off'`). Naive geo evaluation is O(items) haversine
  * computations per query; R-tree pruning narrows candidates to the radius's bounding box, then exact
- * distance check on the post-prune candidate set. Measured on 2026-12-28 over the synthetic wine
- * tiers (`benchmarks/RESULTS.md`): 283.6× faster than the scan at 10k items and 257.6× at 150k.
+ * distance check on the post-prune candidate set. Measured on 2026-12-30 over the synthetic wine
+ * tiers (`benchmarks/RESULTS.md`): 320.6× faster than the scan at 10k items and 255.1× at 150k.
  *
  * **Two-phase query.**
  *
