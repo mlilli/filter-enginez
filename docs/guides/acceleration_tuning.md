@@ -199,8 +199,8 @@ A search for `ch` takes 0.007 ms against 1.5 ms for a scan at 10k, and 0.10 ms a
 The price is the first search of each length, which builds that length's postings. For trigrams that is 26.6 ms against
 2.0 ms for a scan at 10k, and 401 ms against 34.3 ms at 150k (`substring-index-build`); for two characters, 22.3 ms
 against 1.6 ms, and 320 ms against 28.8 ms (`short-index-build`); and more over longer text. It is paid again after
-every `setSourceData`, though not after `applySourceChanges`. Turn it on for a corpus that is loaded once and searched
-many times, and leave `'auto'` for one that is replaced often or searched now and then.
+every `setSourceData`, though not after `applySourceChanges`, `clearRules()` or `reset()`. Turn it on for a corpus that
+is loaded once and searched many times, and leave `'auto'` for one that is replaced often or searched now and then.
 
 ### `fieldIndex` makes a changed filter cost what it returns
 
@@ -331,7 +331,10 @@ it reads from the object it had; if that object already holds the new values, th
 answers are wrong.
 
 Keep rules registered while their filter is unchanged: re-adding the same rule, or `clearRules()` before every query,
-drops the bitmaps the change would have kept.
+drops the bitmaps the change would have kept. The indexes outlast the rules: the postings, the field indexes and the
+R-tree are built from the source data alone, so removing a rule, `clearRules()`, `reset()` and `loadConfig()` all keep
+them, and the next rule over the same field reads them as they are. They hold their memory until `setSourceData`
+replaces the data or `destroy()` ends the engine.
 
 ---
 

@@ -199,6 +199,29 @@ describe('the temporary bitmaps a read makes are freed at once', () => {
 		expect(third.isDisposed).toBe(true);
 	});
 
+	it.each([
+		['clearRules()', (engine: FilterEngine<Row>) => {
+			engine.clearRules();
+		}],
+		['reset()', (engine: FilterEngine<Row>) => {
+			engine.reset();
+		}],
+	])('frees every rule\'s bitmap on %s, and no posting', (_, clear) => {
+		const engine = engineOf();
+		const posted = caught(Object.getPrototypeOf(createRoaringBitmap()) as RoaringBitmap32, 'add');
+
+		engine.addRule('tags', new InSetRule('tags', ['a']));
+		engine.addRule('text', new TextSearchRule('text', { mode: 'allWords', query: 'oak' }));
+		const held = ['tags', 'text'].map((ruleId) => engine.bitmapIndex.getBitmap(ruleId) as Disposable);
+		const postings = new Set(posted.filter((bitmap) => !held.includes(bitmap)));
+
+		clear(engine);
+
+		expect(held.map((bitmap) => bitmap.isDisposed)).toEqual([true, true]);
+		expect(postings.size).toBeGreaterThan(0);
+		expect([...postings].some((bitmap) => bitmap.isDisposed)).toBe(false);
+	});
+
 	it('frees a posting an in-place change empties', () => {
 		const engine = new FilterEngine<Row>({
 			acceleration: { bitmap: 'on', fieldIndex: 'on' },

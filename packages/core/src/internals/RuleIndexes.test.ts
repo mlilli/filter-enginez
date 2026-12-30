@@ -499,6 +499,13 @@ describe('the field indexes answer edge cases exactly as the scan does', () => {
 		expect(indexed).toEqual([]);
 	});
 
+	it.each([['!=', 600], ['<', 0], ['<=', 0], ['==', 0], ['>', 0], ['>=', 0]] as const)('compares every number with NaN by %s as the scan does', (op, count) => {
+		const [indexed, scanned] = bothOf(rowsOf(600), { n: new NumericComparisonRule('n', { op, value: Number.NaN }) });
+
+		expect(indexed).toEqual(scanned);
+		expect(indexed).toHaveLength(count);
+	});
+
 	it('passes the items holding the very array a value rule names, and no other', () => {
 		const shared = ['a'];
 		const rows = rowsOf(600).map((row) => (row.id % 5 === 0 ? { ...row, n: shared } : row));

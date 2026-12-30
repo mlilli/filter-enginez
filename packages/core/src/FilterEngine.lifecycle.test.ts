@@ -214,6 +214,7 @@ describe('FilterEngine — _invalidateBitmapForAction action sweep', () => {
 	it('runs every action-type branch through the public mutators', () => {
 		const engine = new FilterEngine<Item>({ sourceData: SAMPLE });
 		const clearSpy = vi.spyOn(engine.bitmapIndex, 'clear');
+		const invalidateAllRulesSpy = vi.spyOn(engine.bitmapIndex, 'invalidateAllRules');
 		const invalidateRuleSpy = vi.spyOn(engine.bitmapIndex, 'invalidateRule');
 		const exclusionInvalidateSpy = vi.spyOn(engine.exclusionGraph, 'invalidate');
 
@@ -236,17 +237,22 @@ describe('FilterEngine — _invalidateBitmapForAction action sweep', () => {
 
 		expect(clearSpy.mock.calls.length).toBe(clearBefore);
 		expect(invalidateRuleSpy.mock.calls.length).toBe(invalidateRuleBefore);
+		expect(invalidateAllRulesSpy).not.toHaveBeenCalled();
 
-		// SOURCE_DATA_SET / RULES_CLEARED / RESET → bitmap clear + exclusion invalidate.
+		// SOURCE_DATA_SET → bitmap clear; RULES_CLEARED / RESET → every rule's bitmap, the indexes kept;
+		// all three → exclusion invalidate.
 		const clearAfterEarly = clearSpy.mock.calls.length;
+		const exclusionBefore = exclusionInvalidateSpy.mock.calls.length;
 
 		engine.setSourceData(SAMPLE);
 		engine.clearRules();
 		engine.reset();
-		expect(clearSpy.mock.calls.length).toBe(clearAfterEarly + 3);
-		expect(exclusionInvalidateSpy).toHaveBeenCalled();
+		expect(clearSpy.mock.calls.length).toBe(clearAfterEarly + 1);
+		expect(invalidateAllRulesSpy).toHaveBeenCalledTimes(2);
+		expect(exclusionInvalidateSpy.mock.calls.length).toBe(exclusionBefore + 3);
 
 		clearSpy.mockRestore();
+		invalidateAllRulesSpy.mockRestore();
 		invalidateRuleSpy.mockRestore();
 		exclusionInvalidateSpy.mockRestore();
 	});

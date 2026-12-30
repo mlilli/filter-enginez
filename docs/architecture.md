@@ -4410,7 +4410,9 @@ once the rules that read through it are gone.
 
 **Postings are freed, not collected.** A posting map holds one bitmap per distinct value, in WebAssembly memory the
 garbage collector does not see. So `internals/postings.ts` frees every posting as soon as its index is done with it: one
-an in-place change empties, and all of them when `setSourceData` drops the indexes. No posting ever leaves its index;
+an in-place change empties, and all of them when `setSourceData` or `destroy()` drops the indexes. Clearing the rules
+(`clearRules()`, `reset()`, and `loadConfig()` through the first) keeps them, as `removeRule()` does: an index is a
+function of the source data, not of the rules, so only the rules' own bitmaps go. No posting ever leaves its index;
 queries return sets made from them. `BitmapIndex` frees a rule's bitmap the same way once the rule or the source data is
 replaced, or the engine destroyed: a loop that changes a rule and never yields gives the collector no chance to, and
 would fill WebAssembly memory. Code that keeps a bitmap from `BitmapIndex.getBitmap()` clones it.

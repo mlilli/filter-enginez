@@ -6,7 +6,8 @@
  * numbers and `NaN`, `-0`, strings that coerce, `null`, missing fields, booleans, bigints, `Date`s valid and
  * not, calendar days and near-days, arrays with holes and repeats, one shared object and one shared array —
  * and it changes in place between reads, in small changes (caught up entry by entry) and large ones
- * (rebuilt), so the indexes are checked as they catch up, not only as first built. The rules include configs
+ * (rebuilt), so the indexes are checked as they catch up, not only as first built; and the rules are cleared
+ * now and then, so an index kept from before is checked too. The rules include configs
  * changed after construction, which the routes must decline. The sequences come from a seeded generator, so
  * a failure names its seed and step and replays exactly.
  */
@@ -353,6 +354,13 @@ describe('the field indexes and the substring grams answer exactly as every item
 
 					rules.set(ruleId, rule);
 					engine.addRule(ruleId, rule);
+				} else if (pick.chance(0.4)) {
+					rules.clear();
+					if (pick.chance(0.5)) {
+						engine.clearRules();
+					} else {
+						engine.reset();
+					}
 				} else {
 					const ruleId = pick.one([...rules.keys()]);
 

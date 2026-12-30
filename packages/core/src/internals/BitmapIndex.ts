@@ -17,7 +17,7 @@
  * **Lazy per-rule build.** A rule's bitmap is built on first access, read from an index when one
  * answers the rule (`RuleIndexes`), else by predicate evaluation across the current source data
  * (`O(items)` per rule, one-time). Cached and reused; cleared on `invalidateRule(ruleId)`
- * (`RULE_CHANGED`) or `clear()` (`SOURCE_DATA_SET`).
+ * (`RULE_CHANGED`), `invalidateAllRules()` (`RULES_CLEARED`, `RESET`) or `clear()` (`SOURCE_DATA_SET`).
  *
  * **Auto-engagement threshold.** In `'auto'` mode, the bitmap path engages when source data
  * length ≥ 500. Below that the bitmap-build cost (one predicate pass) exceeds the
@@ -56,7 +56,7 @@ import { RuleIndexes } from './RuleIndexes.js';
 export class BitmapIndex<T> {
 	/**
 	 * Per-rule bitmap cache. Built lazily on `getBitmap(ruleId)` call. Cleared per-rule on
-	 * `invalidateRule` and fully on `clear()` / source-data version change.
+	 * `invalidateRule` and fully on `invalidateAllRules()`, `clear()` and a source-data version change.
 	 */
 	private readonly _bitmaps = new Map<RuleId, RoaringBitmap32>();
 
@@ -371,7 +371,15 @@ export class BitmapIndex<T> {
 		this._bitmaps.delete(ruleId);
 	}
 
-	/** Clear all bitmaps and indexes (on source-data change / reset). */
+	/**
+	 * Free every rule's bitmap (on clear-all / reset). The indexes stay: they are built from the source data
+	 * alone, so the next rule reads them as they are, as it does after `invalidateRule`.
+	 */
+	invalidateAllRules(): void {
+		this._freeBitmaps();
+	}
+
+	/** Clear all bitmaps and indexes (on new source data, a devtools restore, and `destroy()`). */
 	clear(): void {
 		this._freeBitmaps();
 		this._indexes.clear();
