@@ -47,6 +47,7 @@ import type { RoaringBitmap32 } from './roaringBitmap.js';
 
 import { DEFAULT_TEXT_FOLD, foldText, type TextFold } from '../lib/textFold.js';
 import { distinctGrams, extractWords, TRIGRAM_LENGTH } from '../lib/textTokens.js';
+import { gramPostings } from './gramPostings.js';
 import { addTo, freePostings, takeFrom } from './postings.js';
 import { createRoaringBitmap } from './roaringInit.js';
 
@@ -208,7 +209,7 @@ export class TextInvertedIndex<T> {
 
 	/** Get (lazily building, or catching up with the source data) the whole-word posting map. */
 	private _ensureWords(): Map<string, RoaringBitmap32> {
-		this._words = this._current(this._words, wordsOf);
+		this._words = this._current(this._words, wordsOf, () => this._buildWords());
 
 		return this._words.map;
 	}
@@ -220,7 +221,12 @@ export class TextInvertedIndex<T> {
 	 * @returns The map
 	 */
 	private _ensureGrams(length: number): Map<string, RoaringBitmap32> {
-		const postings = this._current(this._grams.get(length), (text) => distinctGrams(text, length));
+		const { items } = this._store.slots;
+		const postings = this._current(
+			this._grams.get(length),
+			(text) => distinctGrams(text, length),
+			() => gramPostings(items.length, (slot) => this._foldedTextOf(items[slot]), length),
+		);
 
 		this._grams.set(length, postings);
 
@@ -232,17 +238,22 @@ export class TextInvertedIndex<T> {
 	 * in-place change; built afresh when there is none yet, or it can no longer catch up.
 	 *
 	 * @param postings - The map as it stands, if built
-	 * @param tokenize - Maps one item's folded field text to its distinct tokens
+	 * @param tokenize - Maps one item's folded field text to its distinct tokens, for catching up
+	 * @param build - Builds the map afresh, holding what `tokenize` gives for every item
 	 * @returns The current map
 	 */
-	private _current(postings: Postings | undefined, tokenize: Tokenize): Postings {
+	private _current(
+		postings: Postings | undefined,
+		tokenize: Tokenize,
+		build: () => Map<string, RoaringBitmap32>,
+	): Postings {
 		// Read the version so a computed that consults the postings reruns on every source-data change.
 		void this._store.sourceDataVersion.value;
 		const { slots } = this._store;
 		const now = slots.sequence;
 
 		if (postings === undefined) {
-			return { map: this._buildPostings(tokenize), sequence: now };
+			return { map: build(), sequence: now };
 		}
 		if (isCurrent(postings, now)) {
 			return postings;
@@ -252,7 +263,7 @@ export class TextInvertedIndex<T> {
 		if (changes === null) {
 			freePostings(postings.map);
 
-			return { map: this._buildPostings(tokenize), sequence: now };
+			return { map: build(), sequence: now };
 		}
 		for (const { next, previous, slot } of changes) {
 			for (const token of this._tokensOf(previous, tokenize)) {
@@ -292,20 +303,20 @@ export class TextInvertedIndex<T> {
 	}
 
 	/**
-	 * Build a posting map by tokenizing each item's lowercased field text and adding the item's
-	 * index to every token's bitmap. Indices are added in ascending order (append-sorted, cheap for
-	 * Roaring); each posting is `runOptimize`d at the end. Shared by the word and gram builds — the
-	 * only difference is the `tokenize` function (distinct words vs distinct grams of one length).
+	 * Build the word posting map by splitting each item's folded field text into words and adding the item's
+	 * slot to every word's bitmap. Slots are added in ascending order (append-sorted, cheap for Roaring);
+	 * each posting is `runOptimize`d at the end. The gram maps, with a token at every character, are built
+	 * by `gramPostings`.
 	 *
-	 * @param tokenize - Maps one item's already-lowercased field text to its distinct tokens
+	 * @returns The map
 	 */
-	private _buildPostings(tokenize: Tokenize): Map<string, RoaringBitmap32> {
+	private _buildWords(): Map<string, RoaringBitmap32> {
 		const map = new Map<string, RoaringBitmap32>();
 		const items = this._store.slots.items;
 
 		for (let slot = 0; slot < items.length; slot++) {
-			for (const token of this._tokensOf(items[slot], tokenize)) {
-				addTo(map, token, slot);
+			for (const word of this._tokensOf(items[slot], wordsOf)) {
+				addTo(map, word, slot);
 			}
 		}
 		for (const posting of map.values()) {

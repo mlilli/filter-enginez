@@ -337,6 +337,7 @@ packages/core/src/
 │   ├── SimulationCache.ts      # LRU-memoized simulation
 │   ├── SpatialIndex.ts         # R-tree wrapper
 │   ├── TextInvertedIndex.ts    # Roaring inverted text index — 5th axis (§8a.2)
+│   ├── gramPostings.ts         # Builds its one- to three-character postings (§8a.2)
 │   ├── TextIndexCache.ts       # One TextInvertedIndex per text field and fold
 │   ├── FieldValueIndex.ts      # One field's values with their slots — 6th axis (§8b)
 │   ├── FieldRangeIndex.ts      # One field's values kept in order (§8b)
@@ -4306,8 +4307,15 @@ characters, each built lazily and separately, caught up with an in-place change 
 (§3.6), living inside `BitmapIndex`. Field text is folded before it is tokenized, by the same function as the predicate
 (`lib/textFold.ts`); `internals/TextIndexCache.ts` keeps one index per field and fold, so a `TextSearchRule` with
 `diacritics` or `locale` gets postings of its own fold, built when such a rule first asks, while fuzzy rules and plain
-`allWords` rules share the default, lowercase one. `compileTextPlan(rule)` returns one of four DISTINCT shapes so a
-candidate can never be used unconfirmed:
+`allWords` rules share the default, lowercase one.
+
+The gram postings are built without a string per character (`internals/gramPostings.ts`): a gram is looked up by a
+number made from its character codes, an item is counted once by the last slot each gram was posted for, and the only
+strings made are the map's keys. Slicing every gram and gathering each item's in a `Set` gives the same postings, but
+leaves hundreds of megabytes to the garbage collector at 50,000 items, and WebKit's keeps them while the rest of the
+page is large.
+
+`compileTextPlan(rule)` returns one of four DISTINCT shapes so a candidate can never be used unconfirmed:
 
 - **`allWords`** (a new whole-word `TextSearchMode`, case-insensitive) is **authoritative** — an exact AND of the query
   words' postings, no confirm. The plan carries the rule's fold, and its query words are folded by it.
