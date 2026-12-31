@@ -15,27 +15,34 @@
  *     data. A query (or tokens) of three characters or more is read by its trigrams, a shorter one as a
  *     gram of its own. When every piece IS a gram, holding them all is the match in `'substring'` and
  *     `'tokenized'` mode, and the plan says so (`isExact`): there is nothing to confirm.
- *   - **`FuzzySearchRule`, single-field, with a usable trigram bound** → `candidate`. The index
- *     narrows to items sharing ≥ `minSharedTrigrams` distinct trigrams (a provable superset of the
- *     Fuse matches — see `fuzzyTrigramBound`); the caller confirms each with the exact Fuse pass.
+ *   - **`FuzzySearchRule` whose bound proves something** → `candidate`. The index narrows to the items
+ *     that meet the pattern's sound conditions (`fuzzyGramBound`: enough shared trigrams or bigrams, and
+ *     one of `e + 1` disjoint pieces), a provable superset of the Fuse matches; the caller confirms each
+ *     with the exact Fuse pass. A single-field rule reads its field's index; a multi-key rule reads one
+ *     index per key path, holding the text Fuse searches under that key, and keeps the union, because
+ *     Fuse keeps an item when any one key matches.
  *   - **everything else** → `bypass`. Case-sensitive `'allWords'` (the lowercase index can't serve it),
- *     empty-query and blank `'tokenized'` no-ops, multi-key fuzzy (searches the whole item, not one
- *     field), default-threshold (0.4) fuzzy where the edit budget dissolves the bound, and fuzzy
- *     with an option that changes what the query means, so the whole-pattern bound no longer
- *     describes a match: `ignoreDiacritics` (`café` matches `cafe`, which shares none of its
- *     accented trigrams), `useExtendedSearch` (operators, negation, OR) and `useTokenSearch`
- *     (each word matched on its own, anywhere).
+ *     empty-query and blank `'tokenized'` no-ops, a blank fuzzy query (Fuse returns every document for
+ *     one), fuzzy where the edit budget dissolves every condition
+ *     (`fuzzyGramBound`), multi-key fuzzy with a key that is not a string path, and fuzzy with an option
+ *     that changes what the query means, so the whole-pattern bound no longer describes a match:
+ *     `ignoreDiacritics` (`café` matches `cafe`, which shares none of its accented grams),
+ *     `useExtendedSearch` (operators, negation, OR) and `useTokenSearch` (each word matched on its own,
+ *     anywhere). So is a case-sensitive fuzzy query holding a character whose lowercase depends on its
+ *     neighbors or changes length (`Σ`, `İ`): Fuse compares such a query as written, and its lowercase
+ *     need not share grams with the lowercased text where it matches.
  *
  * The other Fuse options keep the bound sound: `ignoreLocation`, `location` and `distance` only
  * add a non-negative location term to the score, `minMatchCharLength` only rejects matches,
- * `isCaseSensitive` matches a subset of what the lowercased comparison matches, and the norm and
- * `findAllMatches` options never change which items match.
+ * `isCaseSensitive` matches a subset of what the lowercased comparison matches (for a query that
+ * lowercases character by character), and the norm and `findAllMatches` options never change which
+ * items match.
  *
  * `authoritative` query words and `confirm` grams leave here folded by the rule's own fold
  * (`lib/textFold`: lowercase, or by `locale`'s case rules, with accents stripped under
  * `diacritics: 'ignore'`), and the plan carries that fold so `BitmapIndex` answers from an index
- * built with it. `candidate` pattern
- * trigrams are lowercased, matching the default-fold index and Fuse's case-insensitive default.
+ * built with it. A `candidate` pattern is lowercased, matching the default-fold index and Fuse's
+ * case-insensitive default.
  *
  * @packageDocumentation
  */
@@ -46,7 +53,7 @@ import { type FilterRule, prepareRuleForCollection } from '../rules/FilterRule.j
 import { FUSE_DEFAULT_THRESHOLD } from '../rules/fuseOptions.js';
 import { FuzzySearchRule } from '../rules/FuzzySearchRule.js';
 import { textFoldOf, type TextSearchMode, TextSearchRule } from '../rules/TextSearchRule.js';
-import { computeFuzzyTrigramBound } from './fuzzyTrigramBound.js';
+import { computeFuzzyGramBound, type FuzzyGramBound } from './fuzzyGramBound.js';
 
 /** The index can't help — evaluate the rule by the per-item predicate scan. */
 export interface TextBypassPlan {
@@ -64,12 +71,14 @@ export interface TextAuthoritativePlan {
 }
 
 /**
- * Fuzzy trigram pre-filter — items sharing ≥ `minSharedTrigrams` of the pattern's distinct trigrams
- * are a superset of the Fuse matches; the survivors still need the exact Fuse confirm.
+ * Fuzzy pre-filter — the items meeting the pattern's sound conditions are a superset of the Fuse matches;
+ * the survivors still need the exact Fuse confirm.
  */
 export interface TextCandidatePlan {
-	readonly minSharedTrigrams: number;
-	readonly patternTrigrams: readonly string[];
+	/** The pattern's conditions, which apply (`shouldBypass` is `false`). */
+	readonly bound: FuzzyGramBound;
+	/** The distinct key paths Fuse reads, for a multi-key rule; `undefined` for a single-field rule. */
+	readonly keyPaths: undefined | readonly string[];
 	readonly strategy: 'candidate';
 }
 
@@ -168,36 +177,64 @@ function planConfirm(needle: string, mode: Exclude<TextSearchMode, 'allWords'>, 
 }
 
 /**
- * Plan a `FuzzySearchRule`: single-field, non-empty, read as one Bitap pattern, with a bound that
- * actually prunes.
+ * Plan a `FuzzySearchRule`: non-empty, read as one Bitap pattern, keys that are string paths, with a bound
+ * that proves something.
  */
 function planFuzzySearch(rule: FuzzySearchRule): TextPlan {
 	const { config } = rule;
 	const { keys, query, threshold } = config;
 
-	// Empty query matches everything (the rule short-circuits to `true`); multi-key mode searches
-	// the whole item rather than one field — neither is served by a single-field index. The three
-	// options that change what the query means void the bound.
-	if (query.length === 0 || (keys !== undefined && keys.length > 0)) {
+	// An empty query matches everything (the rule short-circuits to `true`), and so does a blank one: Fuse
+	// returns every document for a query that is only whitespace. The three options that change what the
+	// query means void the bound.
+	if (query.trim().length === 0) {
 		return BYPASS_PLAN;
 	}
 	if (config.ignoreDiacritics === true || config.useExtendedSearch === true || config.useTokenSearch === true) {
 		return BYPASS_PLAN;
 	}
-	const normalizedPattern = query.toLowerCase();
-	const bound = computeFuzzyTrigramBound(normalizedPattern, threshold ?? FUSE_DEFAULT_THRESHOLD);
+	if (config.isCaseSensitive === true && !lowersCharByChar(query)) {
+		return BYPASS_PLAN;
+	}
+	const isMultiKey = keys !== undefined && keys.length > 0;
+
+	// `keys` arrive unchecked from a serialized config, and Fuse also takes weighted key objects.
+	if (isMultiKey && !keys.every((key) => typeof key === 'string')) {
+		return BYPASS_PLAN;
+	}
+	const bound = computeFuzzyGramBound(query.toLowerCase(), threshold ?? FUSE_DEFAULT_THRESHOLD);
 
 	// The bound proves nothing (pattern too short / too long, or the edit budget at this threshold
-	// wipes out any guaranteed shared trigram) → the index can't prune this pattern.
+	// dissolves every condition) → the index can't prune this pattern.
 	if (bound.shouldBypass) {
 		return BYPASS_PLAN;
 	}
 
-	return {
-		minSharedTrigrams: bound.minSharedTrigrams,
-		patternTrigrams: [...distinctTrigrams(normalizedPattern)],
-		strategy: 'candidate',
-	};
+	return { bound, keyPaths: isMultiKey ? [...new Set(keys)] : undefined, strategy: 'candidate' };
+}
+
+/**
+ * Whether lowercasing `text` lowercases each character on its own, into one of the same length — so a
+ * case-sensitive match, made on the text as written, keeps its unedited stretches when both sides are
+ * lowercased. `Σ` is the exception in context (`ς` at the end of a word, `σ` inside one), and `İ` grows
+ * to two code units.
+ *
+ * @param text - The case-sensitive query
+ * @returns `true` when the lowercase is character by character
+ */
+function lowersCharByChar(text: string): boolean {
+	let lowered = '';
+
+	for (const character of text) {
+		const lower = character.toLowerCase();
+
+		if (lower.length !== character.length) {
+			return false;
+		}
+		lowered += lower;
+	}
+
+	return lowered === text.toLowerCase() && !text.includes('Σ');
 }
 
 /**
@@ -206,7 +243,7 @@ function planFuzzySearch(rule: FuzzySearchRule): TextPlan {
  * searching a one-item Fuse index for every survivor.
  *
  * @remarks
- * Every candidate is an item: the trigram index posts nothing for an `undefined` slot.
+ * Every candidate is an item: the text indexes post nothing for an `undefined` slot.
  *
  * @param rule - The fuzzy rule the plan was compiled from
  * @param items - The source data the candidate indices point into

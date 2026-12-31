@@ -13,9 +13,10 @@
  *
  *   - **geo** — the R-tree's exact radius query, for a positive radius (an item exactly on the center at
  *     radius 0 is the scan's).
- *   - **text** — `compileTextPlan`: word postings for `'allWords'`; trigram postings narrowed to a
- *     superset, confirmed item by item, for fuzzy search; and, with `textIndex: 'on'`, gram postings for the
- *     other modes, confirmed only when the grams do not settle the match.
+ *   - **text** — `compileTextPlan`: word postings for `'allWords'`; gram postings narrowed to a superset,
+ *     confirmed item by item, for fuzzy search (one index per key path for a multi-key rule); and, with
+ *     `textIndex: 'on'`, gram postings for the other modes, confirmed only when the grams do not settle the
+ *     match.
  *   - **field** — `fieldBitmapOf`: value postings and values in order, in `'auto'` from the second time a
  *     field is asked about ({@link RuleIndexes._fieldEngages}).
  *
@@ -45,7 +46,7 @@ import { PostingHolders } from './postings.js';
 import { createRoaringBitmap } from './roaringInit.js';
 import { SpatialIndex } from './SpatialIndex.js';
 import { TextIndexCache } from './TextIndexCache.js';
-import { compileTextPlan, confirmFuzzyCandidates } from './textPlan.js';
+import { compileTextPlan, confirmFuzzyCandidates, type TextCandidatePlan } from './textPlan.js';
 
 /** How each kind of index engages. */
 export interface RuleIndexModes {
@@ -222,8 +223,9 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 	 *   when the plan is exact, else each survivor kept only when its folded text, kept by the index,
 	 *   matches the folded query as the rule's `action` matches it (`matchesFoldedText`). Only with
 	 *   `textIndex: 'on'`: the first such search builds the postings, which over long text costs many scans.
-	 * - **candidate** (fuzzy) — the trigram pre-filter is a superset of the Fuse matches; the rule is
-	 *   prepared over the survivors (one Fuse search across them) and each confirmed with its `action`.
+	 * - **candidate** (fuzzy) — the gram pre-filter is a superset of the Fuse matches: of the rule's field, or
+	 *   the union over its key paths, since Fuse keeps an item when any key matches. The rule is prepared
+	 *   over the survivors (one Fuse search across them) and each confirmed with its `action`.
 	 * - **bypass** — `null`.
 	 *
 	 * @param rule - The text rule
@@ -236,33 +238,59 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 			return null;
 		}
 		const items = this._store.slots.items;
-		const fold = plan.strategy === 'candidate' ? DEFAULT_TEXT_FOLD : plan.fold;
-		const index = this._textIndexes.get(this._store, rule, fold);
+
+		if (plan.strategy === 'candidate') {
+			return createRoaringBitmap(confirmFuzzyCandidates(rule, items, this._fuzzyCandidates(rule, plan)));
+		}
+		const index = this._textIndexes.get(this._store, rule, plan.fold);
 
 		if (plan.strategy === 'authoritative') {
 			return index.queryAllWords(plan.queryWords);
 		}
-		if (plan.strategy === 'confirm') {
-			const candidates = index.queryEveryGram(plan.grams);
+		const candidates = index.queryEveryGram(plan.grams);
 
-			if (plan.isExact) {
-				return candidates;
+		if (plan.isExact) {
+			return candidates;
+		}
+		const passing = createRoaringBitmap();
+		const texts = index.foldedTexts();
+		const slots = candidates.toArray();
+
+		candidates.dispose();
+		for (const slot of slots) {
+			// A candidate holds a gram, so its slot holds text; matched as the rule's `action` matches it.
+			if (matchesFoldedText(texts[slot] as string, plan.needle, plan.mode)) {
+				passing.add(slot);
 			}
-			const passing = createRoaringBitmap();
-			const texts = index.foldedTexts();
-			const slots = candidates.toArray();
-
-			candidates.dispose();
-			for (const slot of slots) {
-				// A candidate holds a gram, so its slot holds text; matched as the rule's `action` matches it.
-				if (matchesFoldedText(texts[slot] as string, plan.needle, plan.mode)) {
-					passing.add(slot);
-				}
-			}
-
-			return passing;
 		}
 
-		return createRoaringBitmap(confirmFuzzyCandidates(rule, items, index.queryFuzzyCandidates(plan.patternTrigrams, plan.minSharedTrigrams)));
+		return passing;
+	}
+
+	/**
+	 * A fuzzy rule's candidate slots: those meeting the pattern's conditions in its field's index, or in any
+	 * of its key paths' indexes.
+	 *
+	 * @param rule - The fuzzy rule
+	 * @param plan - Its candidate plan
+	 * @returns The candidate slots, ascending
+	 */
+	private _fuzzyCandidates(rule: FuzzySearchRule | TextSearchRule, plan: TextCandidatePlan): number[] {
+		const indexes = plan.keyPaths === undefined
+			? [this._textIndexes.get(this._store, rule, DEFAULT_TEXT_FOLD)]
+			: plan.keyPaths.map((keyPath) => this._textIndexes.getForKeyPath(this._store, keyPath));
+		const candidates = createRoaringBitmap();
+
+		for (const index of indexes) {
+			const ofIndex = index.queryFuzzyBound(plan.bound);
+
+			candidates.orInPlace(ofIndex);
+			ofIndex.dispose();
+		}
+		const slots = candidates.toArray();
+
+		candidates.dispose();
+
+		return slots;
 	}
 }

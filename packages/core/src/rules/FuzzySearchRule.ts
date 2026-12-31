@@ -25,13 +25,16 @@
  * search accepts, for every option; only the scores differ, and a filter never reads them.
  * `FuzzySearchRule.collection.test.ts` holds the two to the same answer across the options.
  *
- * **Acceleration.** When the bitmap layer engages this rule with `acceleration.textIndex` on, a
- * Roaring inverted **trigram** index (`internals/TextInvertedIndex`) pre-filters candidates via the
- * sound bound in `internals/fuzzyTrigramBound`, so no real match is dropped. The survivors are a
- * collection of their own: the engine prepares the rule over them, which builds a Fuse index over
- * just those items and searches it once, and `action` then confirms each with a lookup. Default-threshold (0.4) fuzzy, multi-key fuzzy, and the options that change
- * what a query means (`ignoreDiacritics`, `useExtendedSearch`, `useTokenSearch`) bypass the index
- * and go through the collection search.
+ * **Acceleration.** When the bitmap layer engages this rule with `acceleration.textIndex` on, Roaring
+ * inverted gram indexes (`internals/TextInvertedIndex`) pre-filter candidates by the sound conditions in
+ * `internals/fuzzyGramBound` (enough shared trigrams or bigrams, and one of `e + 1` disjoint pieces of
+ * the query), so no real match is dropped. A multi-key rule reads one index per key, holding the text
+ * Fuse searches under it, and keeps the items any key admits. The survivors are a collection of their
+ * own: the engine prepares the rule over them, which builds a Fuse index over just those items and
+ * searches it once, and `action` then confirms each with a lookup. A query too short or a threshold too
+ * loose for any condition to prove something, a blank query, and the options that change what a query
+ * means (`ignoreDiacritics`, `useExtendedSearch`, `useTokenSearch`) bypass the index and go through the
+ * collection search.
  *
  * An unlimited `threshold` or `distance` survives JSON: `JSON.stringify` writes `Infinity` as `null`,
  * and {@link FuzzySearchRule.deserialize} reads a `null` option back as `Infinity`.
@@ -217,9 +220,9 @@ export class FuzzySearchRule extends FilterRule {
 	}
 
 	/**
-	 * Extract the item's single-field value as a string for the inverted trigram index — mirrors
+	 * Extract the item's single-field value as a string for the inverted text index — mirrors
 	 * the single-field `action` path (non-string fields yield `undefined`). Only meaningful for
-	 * single-field rules; multi-key fuzzy bypasses the index entirely (see `textPlan`).
+	 * single-field rules; a multi-key rule's indexes read each key as Fuse does (`fuseKeyText`).
 	 */
 	extractText(item: unknown): string | undefined {
 		return coerceStringField(this.getFieldValue(item));

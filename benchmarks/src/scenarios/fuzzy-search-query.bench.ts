@@ -1,13 +1,17 @@
 /**
  * `fuzzy-search-*` — time typo-tolerant `FuzzySearchRule` matching, the other scenario the
- * `textIndex` axis drives. Two cells of the same operation at different Fuse thresholds:
+ * `textIndex` axis drives. Three cells:
  *
- *   - **strict (t=0.2)** — the sound trigram bound applies, so `textIndex:auto` narrows to a small
- *     candidate set (a Uint16 count over the pattern's trigram postings) and confirms only those
- *     with one Fuse search, versus `textIndex:off` searching the whole corpus with Fuse.
- *   - **loose (t=0.4, Fuse's default)** — the bound proves nothing, so `auto` bypasses to the same
- *     whole-corpus search as `off`. This cell is a regression guardrail: `auto` must not be slower
- *     than `off` (the only difference is the cheap plan check).
+ *   - **strict (t=0.2)** — the sound trigram count applies, so `textIndex:auto` narrows to a small
+ *     candidate set (a Uint16 count over the pattern's trigram postings, kept to the items holding one
+ *     of its pieces) and confirms only those with one Fuse search, versus `textIndex:off` searching the
+ *     whole corpus with Fuse.
+ *   - **loose (t=0.4, Fuse's default)** — only a weak bigram condition holds for this six-character
+ *     query, so `auto` keeps most of the corpus. This cell is a regression guardrail: `auto` must not be
+ *     slower than `off`.
+ *   - **multi-key (t=0.35)** — two short keys searched anywhere in the text, the shape of a listings board
+ *     (`ignoreLocation`, `minMatchCharLength: 2`). No trigram count holds at this threshold; the bigram
+ *     count and the pieces narrow each key's candidates, and the union is confirmed with one Fuse search.
  *
  * @remarks
  * The query is a near-miss typo of a common descriptor whose trigrams are rare in other words, so at
@@ -73,10 +77,43 @@ export const fuzzyStrictScenario: Scenario = makeFuzzyScenario(
 	0.2,
 );
 
-/** Default-threshold fuzzy — the bound bypasses; guardrail that auto is not slower than off. */
+/** Default-threshold fuzzy — a weak condition; guardrail that auto is not slower than off. */
 export const fuzzyLooseScenario: Scenario = makeFuzzyScenario(
 	'fuzzy-search-loose',
-	'Fuzzy search (t=0.4, bypass)',
-	'Default-threshold fuzzy — the bound bypasses to the whole-corpus search; guardrail that auto is not slower.',
+	'Fuzzy search (t=0.4, weak bound)',
+	'Default-threshold fuzzy — the bigram condition keeps most of the corpus; guardrail that auto is not slower.',
 	0.4,
 );
+
+/** A typo of a common varietal, searched across the wine's name and its varietal. */
+const MULTI_KEY_QUERY = 'cabernay';
+
+/** Multi-key fuzzy at t=0.35 — the bigram count and the pieces narrow each key's candidates. */
+export const fuzzyMultiKeyScenario: Scenario = {
+	applicableAxes: ['textIndex'],
+	description: 'Two keys (name, varietal) at t=0.35, matched anywhere — bigram and piece candidates per key vs a whole-corpus Fuse search.',
+	id: 'fuzzy-search-multikey',
+	setup(tier: CorpusTier, acceleration: AccelerationOptions): ScenarioCell {
+		const engine = createFilterEngine<Wine>({ acceleration, devtools: { enabled: false }, sourceData: tier.data });
+		const config = {
+			ignoreLocation: true,
+			keys: ['name', 'varietal'],
+			minMatchCharLength: 2,
+			query: MULTI_KEY_QUERY,
+			threshold: 0.35,
+		};
+
+		const run = (): void => {
+			engine.addRule('fuzzy', new FuzzySearchRule(undefined, config));
+			consume(engine.computeResults().length);
+		};
+
+		return {
+			run,
+			async teardown(): Promise<void> {
+				await engine.destroy();
+			},
+		};
+	},
+	title: 'Fuzzy search (two keys, t=0.35)',
+};

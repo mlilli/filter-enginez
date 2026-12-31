@@ -56,8 +56,8 @@ export function distinctGrams(text: string, length: number): ReadonlySet<string>
 }
 
 /**
- * The distinct character trigrams of `text`: its grams of three characters, the form the q-gram count
- * bound and the inverted trigram index are built from.
+ * The distinct character trigrams of `text`: its grams of three characters, the form the substring
+ * plans read the inverted text index by.
  *
  * @param text - The (already normalized) string
  * @returns A set of its unique trigrams

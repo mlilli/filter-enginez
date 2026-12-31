@@ -6,18 +6,20 @@
  * Covers `queryAllWords` (exact AND, absent word → empty, disjoint short-circuit, empty query),
  * `queryEveryGram` (the AND of gram postings of one to three characters, across words; absent gram or none →
  * empty; only the lengths asked for are built),
- * `queryFuzzyCandidates` (superset counting, absent-trigram skip, the min-shared threshold),
+ * `queryFuzzyCandidates` (superset counting, absent-trigram skip, the min-shared threshold, bigrams),
+ * `queryFuzzyBound` (the count and the pieces together, either alone, a bypassed bound),
  * `isReady` (fresh / words-only / trigrams-only), `clear`, source-data-version rebuild, and the
  * build-time skips of hole items + non-string fields. Drives a real WASM-initialized Roaring
  * backend, so `beforeAll` awaits `initializeBitmapAcceleration()`.
  */
 
-// cspell:ignore leatherx
+// cspell:ignore leatherx xaax xabx xbcx
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { distinctTrigrams } from '../lib/textTokens.js';
 import { Dispatcher } from '../store/Dispatcher.js';
 import { InternalStore } from '../store/InternalStore.js';
+import { computeFuzzyGramBound } from './fuzzyGramBound.js';
 import { initializeBitmapAcceleration } from './roaringInit.js';
 import { TextInvertedIndex } from './TextInvertedIndex.js';
 
@@ -123,6 +125,38 @@ describe('TextInvertedIndex.queryFuzzyCandidates', () => {
 		const trigrams = [...distinctTrigrams('leather')];
 
 		expect(makeIndex().queryFuzzyCandidates(trigrams, trigrams.length + 1)).toEqual([]);
+	});
+});
+
+describe('TextInvertedIndex.queryFuzzyCandidates — gram length', () => {
+	it('counts bigrams when asked', () => {
+		expect(sorted(makeIndex().queryFuzzyCandidates(['oa', 'ak'], 2, 2))).toEqual([0, 1]);
+		expect(makeIndex().queryFuzzyCandidates(['oa', 'ak'], 3, 2)).toEqual([]);
+	});
+});
+
+describe('TextInvertedIndex.queryFuzzyBound', () => {
+	const docs = (...texts: readonly string[]): readonly Doc[] => texts.map((text) => ({ text }));
+
+	it('keeps the slots that share enough grams AND hold a piece', () => {
+		// 'abcdef' at 0.35: e = 2; one of five bigrams shared, and one of the pieces ab / cd / ef.
+		const index = makeIndex(docs('xbcx', 'xabx', 'zzz'));
+
+		expect(index.queryFuzzyBound(computeFuzzyGramBound('abcdef', 0.35)).toArray()).toEqual([1]);
+	});
+
+	it('keeps the slots holding a piece when the bound takes pieces alone', () => {
+		const index = makeIndex(docs('xaax', 'abab'));
+
+		expect(index.queryFuzzyBound(computeFuzzyGramBound('aaaaaa', 0.35)).toArray()).toEqual([0]);
+	});
+
+	it('counts alone when the bound takes no pieces', () => {
+		expect(makeIndex().queryFuzzyBound(computeFuzzyGramBound('blackberry', 0.1)).toArray()).toEqual([0]);
+	});
+
+	it('keeps no slot for a bound that bypasses', () => {
+		expect(makeIndex().queryFuzzyBound(computeFuzzyGramBound('a', 0.1)).size).toBe(0);
 	});
 });
 

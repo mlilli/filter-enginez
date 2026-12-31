@@ -104,8 +104,8 @@ describe('BitmapIndex — fuzzy candidate→confirm parity', () => {
 		prepare.mockRestore();
 	});
 
-	it('bypasses (falls through to predicate) at the default 0.4 threshold', () => {
-		const rule = new FuzzySearchRule('text', { query: 'cabernet' });
+	it('bypasses (falls through to predicate) where no condition proves anything', () => {
+		const rule = new FuzzySearchRule('text', { query: 'plums' });
 
 		expect(indicesFor('on', rule)).toEqual(indicesFor('off', rule));
 	});

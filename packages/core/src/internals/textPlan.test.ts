@@ -4,13 +4,13 @@
  * bitmap index) is covered in `BitmapIndex.text.test.ts`; this file pins the branch decisions.
  */
 
-// cspell:ignore ISPARTA ısparta İstanbul ıspa
+// cspell:ignore ISPARTA ısparta İstanbul ıspa ΚΑΛΟΣ ΑΣΑ İSTANBUL merlo
 import { describe, expect, it } from 'vitest';
 
 import { FuzzySearchRule } from '../rules/FuzzySearchRule.js';
 import { TextSearchRule } from '../rules/TextSearchRule.js';
 import { ValueRule } from '../rules/ValueRule.js';
-import { computeFuzzyTrigramBound } from './fuzzyTrigramBound.js';
+import { computeFuzzyGramBound } from './fuzzyGramBound.js';
 import { compileTextPlan } from './textPlan.js';
 
 describe('compileTextPlan — TextSearchRule', () => {
@@ -108,33 +108,46 @@ describe('compileTextPlan — TextSearchRule', () => {
 });
 
 describe('compileTextPlan — FuzzySearchRule', () => {
-	it('plans a candidate at a strict threshold, echoing the sound bound', () => {
-		const rule = new FuzzySearchRule('desc', { query: 'Blackberry', threshold: 0.2 });
-		const plan = compileTextPlan(rule);
-		const bound = computeFuzzyTrigramBound('blackberry', 0.2);
+	it('plans a single-field candidate at a strict threshold, carrying the bound of the lowercased query', () => {
+		const plan = compileTextPlan(new FuzzySearchRule('desc', { query: 'Blackberry', threshold: 0.2 }));
 
-		expect(plan.strategy).toBe('candidate');
-		if (plan.strategy === 'candidate') {
-			expect(plan.minSharedTrigrams).toBe(bound.minSharedTrigrams);
-			expect(new Set(plan.patternTrigrams)).toEqual(new Set(plan.patternTrigrams)); // distinct
-			expect(plan.patternTrigrams).toContain('bla');
-		}
+		expect(plan).toEqual({ bound: computeFuzzyGramBound('blackberry', 0.2), keyPaths: undefined, strategy: 'candidate' });
 	});
 
-	it('bypasses default-threshold (0.4) fuzzy where the bound proves nothing', () => {
-		expect(compileTextPlan(new FuzzySearchRule('desc', { query: 'cabernet' })).strategy).toBe('bypass');
+	it('plans a bigram candidate at t = 0.35, where no trigram bound is positive', () => {
+		const plan = compileTextPlan(new FuzzySearchRule('desc', { query: 'cabernet', threshold: 0.35 }));
+
+		expect(plan.strategy === 'candidate' && plan.bound.countGramLength).toBe(2);
 	});
 
-	it('bypasses an empty fuzzy query (the rule matches everything)', () => {
+	it('bypasses fuzzy where no condition proves anything', () => {
+		expect(compileTextPlan(new FuzzySearchRule('desc', { query: 'merlo' })).strategy).toBe('bypass');
+	});
+
+	it('bypasses an empty or blank fuzzy query (the rule matches everything)', () => {
 		expect(compileTextPlan(new FuzzySearchRule('desc', { query: '', threshold: 0.2 })).strategy).toBe('bypass');
+		expect(compileTextPlan(new FuzzySearchRule('desc', { query: ' \n ', threshold: 0.2 })).strategy).toBe('bypass');
 	});
 
-	it('bypasses multi-key fuzzy (searches the whole item, not one field)', () => {
+	it('plans multi-key fuzzy over each distinct key path, in order', () => {
 		const plan = compileTextPlan(
-			new FuzzySearchRule('desc', { keys: ['title', 'desc'], query: 'blackberry', threshold: 0.2 }),
+			new FuzzySearchRule('desc', { keys: ['title', 'meta.name', 'title'], query: 'blackberry', threshold: 0.35 }),
 		);
 
-		expect(plan.strategy).toBe('bypass');
+		expect(plan.strategy === 'candidate' && plan.keyPaths).toEqual(['title', 'meta.name']);
+	});
+
+	it('bypasses multi-key fuzzy with a key that is not a string path', () => {
+		const keys = [{ name: 'title', weight: 1 }] as unknown as readonly string[];
+
+		expect(compileTextPlan(new FuzzySearchRule(undefined, { keys, query: 'blackberry', threshold: 0.2 })).strategy).toBe('bypass');
+	});
+
+	it.each(['ΚΑΛΟΣ', 'ΑΣΑ', 'İSTANBUL'])('bypasses a case-sensitive query whose lowercase is not character by character: %j', (query) => {
+		const rule = new FuzzySearchRule('desc', { isCaseSensitive: true, query, threshold: 0.1 });
+
+		expect(compileTextPlan(rule).strategy).toBe('bypass');
+		expect(compileTextPlan(new FuzzySearchRule('desc', { query, threshold: 0.1 })).strategy).toBe('candidate');
 	});
 
 	it.each([
@@ -151,8 +164,8 @@ describe('compileTextPlan — FuzzySearchRule', () => {
 		expect(compileTextPlan(new FuzzySearchRule('desc', { ...options, query: 'blackberry', threshold: 0.2 })).strategy).toBe('candidate');
 	});
 
-	it('bypasses a pattern shorter than a trigram', () => {
-		expect(compileTextPlan(new FuzzySearchRule('desc', { query: 'ab', threshold: 0.1 })).strategy).toBe('bypass');
+	it('bypasses a pattern shorter than a bigram', () => {
+		expect(compileTextPlan(new FuzzySearchRule('desc', { query: 'a', threshold: 0.1 })).strategy).toBe('bypass');
 	});
 });
 

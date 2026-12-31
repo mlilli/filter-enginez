@@ -11,10 +11,10 @@
  *     word. Powers `allWords` **authoritatively**: `queryAllWords` ANDs the query words' postings
  *     and the result IS the passing set (no confirm). Built only when a `'allWords'` rule asks.
  *   - `grams` — `gram → RoaringBitmap32` of the slots whose field holds that run of characters, one map
- *     for each length from one to three. The trigrams power the fuzzy **candidate** pre-filter:
- *     `queryFuzzyCandidates` keeps the slots sharing ≥ `minSharedTrigrams` of the pattern's distinct
- *     trigrams — a provable superset of the Fuse matches (see `fuzzyTrigramBound`), which the caller
- *     confirms with the exact Fuse pass. And all three serve the substring family: `queryEveryGram` keeps
+ *     for each length from one to three. The trigrams and bigrams power the fuzzy **candidate**
+ *     pre-filter: `queryFuzzyBound` keeps the slots sharing enough of the pattern's distinct grams and
+ *     holding one of its pieces — a provable superset of the Fuse matches (see `fuzzyGramBound`), which
+ *     the caller confirms with the exact Fuse pass. And all three serve the substring family: `queryEveryGram` keeps
  *     the slots holding every gram of a query, which is the answer itself for a query of one gram and a
  *     superset the caller confirms for a longer one. Each length is built only when a query asks for it,
  *     so searches of three characters and more never pay for the shorter two.
@@ -29,8 +29,9 @@
  * is tokenized, and the query words a plan carries are folded the same way. The default fold
  * lowercases, matching Fuse's case-insensitive default, and is the only one fuzzy candidates use; a
  * `TextSearchRule` with `diacritics` or `locale` gets an index of its own fold from `BitmapIndex`, so
- * its postings and its predicate always agree. Case-sensitive `allWords` and multi-key fuzzy are
- * bypassed upstream (see `textPlan`), so no index ever has to serve them.
+ * its postings and its predicate always agree. A multi-key fuzzy rule reads one default-fold index per key
+ * path, whose text is what Fuse searches under that key. Case-sensitive `allWords` is bypassed upstream
+ * (see `textPlan`), so no index ever has to serve it.
  *
  * **Lazy build, kept current.** Each posting map builds on first use. Postings hold slots
  * (`SourceSlots`), not positions; after an in-place source change, a map catches up on its next use by taking
@@ -47,6 +48,7 @@ import type { RoaringBitmap32 } from './roaringBitmap.js';
 
 import { DEFAULT_TEXT_FOLD, foldText, type TextFold } from '../lib/textFold.js';
 import { distinctGrams, extractWords, TRIGRAM_LENGTH } from '../lib/textTokens.js';
+import { chooseFuzzyPieces, type FuzzyGramBound } from './fuzzyGramBound.js';
 import { gramPostings } from './gramPostings.js';
 import { addTo, freePostings, takeFrom } from './postings.js';
 import { createRoaringBitmap } from './roaringInit.js';
@@ -101,10 +103,41 @@ export class TextInvertedIndex<T> {
 	}
 
 	/**
-	 * The candidate slots for a fuzzy pattern — those sharing at least
-	 * `minSharedTrigrams` of the pattern's distinct trigrams. A provable SUPERSET of the Fuse
-	 * matches (the sound bound guarantees no real match is dropped); the caller MUST confirm them
-	 * with the exact Fuse search before treating any as a match.
+	 * The candidate slots for a fuzzy pattern under its sound conditions (`fuzzyGramBound`): the slots that
+	 * share at least `minSharedGrams` of the pattern's distinct grams, when the bound counts, and that hold
+	 * at least one of its `pieceCount` pieces, when it takes pieces. A provable SUPERSET of the Fuse matches;
+	 * the caller MUST confirm them with the exact Fuse search before treating any as a match.
+	 *
+	 * @param bound - The pattern's conditions; one that bypasses keeps no slot
+	 * @returns A fresh `RoaringBitmap32` of the candidate slots (owned by the caller)
+	 */
+	queryFuzzyBound(bound: FuzzyGramBound): RoaringBitmap32 {
+		if (bound.shouldBypass) {
+			return createRoaringBitmap();
+		}
+		const holders = bound.pieceCount > 0 ? this._holdingAPiece(bound) : undefined;
+
+		if (bound.countGramLength === 0) {
+			// The pieces apply whenever the count does not, or the bound would have bypassed.
+			return holders as RoaringBitmap32;
+		}
+		const candidates = createRoaringBitmap();
+
+		for (const slot of this.queryFuzzyCandidates(bound.patternGrams, bound.minSharedGrams, bound.countGramLength)) {
+			if (holders === undefined || holders.has(slot)) {
+				candidates.add(slot);
+			}
+		}
+		holders?.dispose();
+
+		return candidates;
+	}
+
+	/**
+	 * The candidate slots for a fuzzy pattern by the count condition alone — those sharing at least
+	 * `minSharedGrams` of the pattern's distinct grams of `gramLength` characters. A provable SUPERSET of
+	 * the Fuse matches when `minSharedGrams` comes from `fuzzyGramBound`; the caller MUST confirm them with
+	 * the exact Fuse search before treating any as a match.
 	 *
 	 * @remarks
 	 * The count accumulator is a `Uint16Array(N)` (posting ids increment into it; a final scan
@@ -113,20 +146,21 @@ export class TextInvertedIndex<T> {
 	 * typed array winning whenever the pattern's trigram postings are more than ~2% dense over the
 	 * corpus — which real query trigrams are (dense, the `Map` ran up to ~9× slower) — and the only
 	 * regime the `Map` won (rare-trigram queries over a huge corpus) under 100 µs either way, so the
-	 * typed array stays. Counts are bounded by the pattern's distinct-trigram count (≤ ~30, patterns
+	 * typed array stays. Counts are bounded by the pattern's distinct-gram count (≤ 31, patterns
 	 * being ≤ 32 chars), well within `Uint16`.
 	 *
-	 * @param patternTrigrams - The pattern's DISTINCT lowercased trigrams (duplicates would
-	 *   over-count and break the bound)
-	 * @param minSharedTrigrams - The sound minimum shared-trigram count from `fuzzyTrigramBound`
+	 * @param patternGrams - The pattern's DISTINCT lowercased grams, all of `gramLength` characters
+	 *   (duplicates would over-count and break the bound)
+	 * @param minSharedGrams - The sound minimum shared-gram count from `fuzzyGramBound`
+	 * @param gramLength - How many characters each gram holds; trigrams by default
 	 * @returns The candidate indices in ascending order
 	 */
-	queryFuzzyCandidates(patternTrigrams: readonly string[], minSharedTrigrams: number): readonly number[] {
-		const trigrams = this._ensureGrams(TRIGRAM_LENGTH);
+	queryFuzzyCandidates(patternGrams: readonly string[], minSharedGrams: number, gramLength = TRIGRAM_LENGTH): readonly number[] {
+		const postings = this._ensureGrams(gramLength);
 		const counts = new Uint16Array(this._store.slots.items.length);
 
-		for (const trigram of patternTrigrams) {
-			const posting = trigrams.get(trigram);
+		for (const gram of patternGrams) {
+			const posting = postings.get(gram);
 
 			if (posting === undefined) {
 				continue;
@@ -142,7 +176,7 @@ export class TextInvertedIndex<T> {
 			/* v8 ignore next -- defensive: noUncheckedIndexedAccess fallback; i < counts.length */
 			const sharedCount = counts[i] ?? 0;
 
-			if (sharedCount >= minSharedTrigrams) {
+			if (sharedCount >= minSharedGrams) {
 				candidates.push(i);
 			}
 		}
@@ -206,6 +240,30 @@ export class TextInvertedIndex<T> {
 	}
 
 	// ─── Internal ──────────────────────────────────────────────────────────
+
+	/**
+	 * The slots holding at least one of a fuzzy pattern's pieces: the union of the postings of the pieces
+	 * `chooseFuzzyPieces` picks as the smallest, read from this index.
+	 *
+	 * @param bound - The pattern's conditions, with `pieceCount > 0`
+	 * @returns A fresh bitmap the caller owns
+	 */
+	private _holdingAPiece(bound: FuzzyGramBound): RoaringBitmap32 {
+		const postingOf = (piece: string): RoaringBitmap32 | undefined => this._ensureGrams(piece.length).get(piece);
+		const pieces = chooseFuzzyPieces(bound.pattern, bound.pieceCount, bound.pieceLengths, (piece) => postingOf(piece)?.size ?? 0);
+		const holders = createRoaringBitmap();
+
+		// The bound takes pieces only when they fit in the pattern, so a choice always exists.
+		for (const piece of pieces as readonly string[]) {
+			const posting = postingOf(piece);
+
+			if (posting !== undefined) {
+				holders.orInPlace(posting);
+			}
+		}
+
+		return holders;
+	}
 
 	/** Get (lazily building, or catching up with the source data) the whole-word posting map. */
 	private _ensureWords(): Map<string, RoaringBitmap32> {

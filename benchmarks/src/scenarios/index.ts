@@ -9,7 +9,7 @@ import type { Scenario } from '../scenario.js';
 import { bayesianSuggestScenario } from './bayesian-suggest.bench.js';
 import { rangeRuleQueryScenario, valueRuleQueryScenario } from './field-index-query.bench.js';
 import { filterIntersectionScenario } from './filter-intersection.bench.js';
-import { fuzzyLooseScenario, fuzzyStrictScenario } from './fuzzy-search-query.bench.js';
+import { fuzzyLooseScenario, fuzzyMultiKeyScenario, fuzzyStrictScenario } from './fuzzy-search-query.bench.js';
 import { geoRadiusQueryScenario } from './geo-radius-query.bench.js';
 import {
 	rangeIndexBuildScenario,
@@ -45,6 +45,7 @@ export const scenarios: readonly Scenario[] = [
 	shortIndexBuildScenario,
 	fuzzyStrictScenario,
 	fuzzyLooseScenario,
+	fuzzyMultiKeyScenario,
 	replayActionLog50Scenario,
 	replayActionLogScenario,
 	replayActionLog5000Scenario,

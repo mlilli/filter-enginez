@@ -78,7 +78,8 @@ Each scenario declares its **applicable axes**, so degenerate cells collapse (th
 | `value-rule-query`       | A changed set of values (`InSetRule`) via value postings vs scan    | live   |
 | `range-rule-query`       | A changed numeric band (`RangeRule`) via values in order vs scan    | live   |
 | `fuzzy-search-strict`    | Typo-tolerant search (t=0.2) — trigram candidate pre-filter vs Fuse | live   |
-| `fuzzy-search-loose`     | Default-threshold fuzzy (t=0.4) — guardrail that the bound bypasses | live   |
+| `fuzzy-search-loose`     | Default-threshold fuzzy (t=0.4) — weak bigram bound, guardrail      | live   |
+| `fuzzy-search-multikey`  | Two keys (t=0.35) — bigram and piece candidates per key vs Fuse     | live   |
 | `replay-action-log-50`   | Action-log replay of 50 actions                                     | live   |
 | `replay-action-log`      | Action-log replay of 500 actions                                    | live   |
 | `replay-action-log-5000` | Action-log replay of 5000 actions                                   | live   |

@@ -96,8 +96,8 @@ export interface AccelerationOptions {
 	 * only once the source data is large enough to repay the posting-build cost (a measured floor);
 	 * `'on'` forces it regardless of size (for known repeated-query workloads on smaller data);
 	 * `'off'` evaluates those rules by the per-item predicate. When engaged it serves `'allWords'`
-	 * authoritatively (an exact AND of word postings) and prunes fuzzy candidates via the sound
-	 * trigram bound before the exact Fuse confirm. The other modes (`'tokenized'`, `'substring'` and
+	 * authoritatively (an exact AND of word postings) and prunes fuzzy candidates, single-field or
+	 * multi-key, by sound trigram or bigram conditions before the exact Fuse confirm. The other modes (`'tokenized'`, `'substring'` and
 	 * the rest) use it only with `'on'`: a query of one to three characters is answered from its own
 	 * posting, and a longer one narrows to the items holding every trigram of it, each confirmed by the
 	 * rule. The first search of each length (one, two, or three and more) builds the postings it reads,

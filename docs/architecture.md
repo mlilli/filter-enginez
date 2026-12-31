@@ -347,7 +347,7 @@ packages/core/src/
 │   ├── invalidateForAction.ts  # Which caches an action invalidates, run before the write
 │   ├── rejectCallsAfterDestroy.ts # Makes every public method throw ENGINE_DESTROYED after destroy()
 │   ├── textPlan.ts             # Chooses index vs scan per text query
-│   ├── fuzzyTrigramBound.ts    # Fuse-pinned trigram bound for FuzzySearchRule pre-filtering
+│   ├── fuzzyGramBound.ts       # Fuse-pinned gram bounds for FuzzySearchRule pre-filtering
 │   ├── roaringInit.ts          # Loads roaring-wasm on demand: `import()`, then `roaringLibraryInitialize()`
 │   └── roaringBitmap.ts        # Core's own bitmap types, so published declarations never name roaring-wasm
 ├── similarity/
@@ -397,7 +397,7 @@ packages/core/src/
 │   ├── base64.ts               # Isomorphic encode/decode — no atob/btoa dependency
 │   ├── geo.ts                  # Haversine + bounding-box math for GeoProximityRule
 │   ├── textFold.ts             # Case + accent folding shared by TextSearchRule and the word index
-│   └── textTokens.ts           # Tokenizer shared by the text index + trigram bound
+│   └── textTokens.ts           # Tokenizer shared by the text index + gram bounds
 └── config/
     ├── index.ts
     ├── FilterEngineConfig.ts   # Config type
@@ -4329,18 +4329,25 @@ page is large.
   holding them all is the match: the plan is `isExact`, and nothing is confirmed. This route engages only with
   `textIndex: 'on'`: a substring scan is fast, and the first indexed search of each length pays for the postings it
   reads.
-- **`FuzzySearchRule`** (single-field, strict-enough threshold) is a **candidate** — a trigram-overlap pre-filter via
-  the provably-sound bound `minShared = D - 3e` with `e = maxFuseErrors(m, t)` (`internals/fuzzyTrigramBound.ts`,
-  guarded by a Fuse-version-pinned fuzz test), then an exact Fuse confirm on the survivors.
+- **`FuzzySearchRule`** (a pattern its sound conditions narrow) is a **candidate** — the items that share at least
+  `D_q − q·e` of the pattern's distinct q-grams, with `e = maxFuseErrors(m, t)` (trigrams where that is positive,
+  bigrams where only theirs is), and hold verbatim one of `e + 1` disjoint pieces of the pattern, picked where the
+  postings are smallest (`internals/fuzzyGramBound.ts`, guarded by a Fuse-version-pinned fuzz test); then an exact Fuse
+  confirm on the survivors. Each edit destroys at most `q` of the pattern's q-gram windows and touches at most one
+  piece, so neither condition can drop a match. A multi-key rule reads one index per key path, over the text Fuse
+  searches under that key (`rules/fuseKeyText.ts`: Fuse's own `getFn`, an array's elements joined by line breaks), and
+  confirms the union, since Fuse keeps an item when any one key matches.
 - **everything else** is a **bypass** to the per-item predicate scan: case-sensitive `allWords`, a query with nothing to
-  look for (empty, or for `allWords` punctuation alone), multi-key fuzzy, any fuzzy query whose sound bound proves
-  nothing (`D − 3e ≤ 0`, which includes Fuse's default threshold of 0.4 for typical query lengths), and fuzzy with an
+  look for (empty, or for `allWords` punctuation alone), a blank fuzzy query (Fuse returns every document for one), a
+  multi-key rule with a key that is not a string path, any fuzzy query whose conditions prove nothing (one character,
+  more than 32, or a threshold so loose that neither count is positive and the pieces do not fit), and fuzzy with an
   option that changes what the query means: `ignoreDiacritics` (`café` matches `cafe`, which shares none of its accented
-  trigrams), `useExtendedSearch` and `useTokenSearch`. The other Fuse options keep the bound sound — `ignoreLocation`,
+  grams), `useExtendedSearch` and `useTokenSearch`. The other Fuse options keep the conditions sound — `ignoreLocation`,
   `location` and `distance` only add a non-negative location term to the score, `minMatchCharLength` only rejects
-  matches, `isCaseSensitive` matches a subset of the lowercased comparison, and the norm options and `findAllMatches`
-  never change which items match. A bypassed fuzzy rule's scan is one Fuse search over the whole collection (§4.3,
-  `FuzzySearchRule`).
+  matches, `isCaseSensitive` matches a subset of the lowercased comparison (for a query that lowercases character by
+  character; one holding `Σ`, whose lowercase depends on the next letter, or a character whose lowercase is longer, such
+  as `İ`, bypasses), and the norm options and `findAllMatches` never change which items match. A bypassed fuzzy rule's
+  scan is one Fuse search over the whole collection (§4.3, `FuzzySearchRule`).
 
 `acceleration.textIndex` is `'auto' | 'off' | 'on'`. `'auto'` engages at source data at or above
 `TEXT_INDEX_AUTO_THRESHOLD` (500, aligned with the bitmap auto-threshold — below it a single scan is sub-millisecond and
@@ -4351,7 +4358,8 @@ substring modes too; `'off'` always uses the predicate scan. The first `allWords
 consumer's to ask for. The index serves the bitmap build, so it is in effect only while bitmaps are engaged
 (`acceleration.bitmap: 'on'` engages them at any size). Measured on 2026-12-30 over the 150k synthetic wine tier
 (`benchmarks/RESULTS.md`): `allWords` about 1,600×, `tokenized` with `'on'` 9.9×, a two-character `substring` with
-`'on'` 294×, fuzzy@0.2 about 23×, fuzzy@0.4 1.0× (the bypass).
+`'on'` 294×, fuzzy@0.2 about 23×. Runs of the three `fuzzy-search-*` scenarios alone on core 0.5.3, the same day and
+tier, measure fuzzy@0.2 19.8×, fuzzy@0.4 2.2×, and a two-key fuzzy rule at 0.35 4.4×.
 
 ### §8a.3. Constraints both inherit
 
@@ -7217,7 +7225,8 @@ never the memoized `getResultIndices()`, which would read a cached array and mea
 | `substring-index-build`                                               | The first `tokenized` search after a data load — the trigram build vs a scan      | 10k, full |
 | `short-index-build`                                                   | The first two-character search after a data load — the build vs a scan            | 10k, full |
 | `fuzzy-search-strict`                                                 | Fuzzy search at t=0.2 — trigram candidates vs a whole-corpus Fuse search          | 10k, full |
-| `fuzzy-search-loose`                                                  | Fuzzy search at t=0.4 — guardrail that the bypass costs nothing                   | 10k, full |
+| `fuzzy-search-loose`                                                  | Fuzzy search at t=0.4 — bigram candidates; guardrail that they never cost more    | 10k, full |
+| `fuzzy-search-multikey`                                               | Fuzzy search over two keys at t=0.35 — each key's candidates, united              | 10k, full |
 | `replay-action-log-50`, `replay-action-log`, `replay-action-log-5000` | Replaying 50, 500 and 5000 logged actions                                         | 10k, full |
 
 ### §19.2. Configurations tested
@@ -7447,8 +7456,8 @@ roaring-wasm either way.
 
 | Entry                                      | Budget  |
 | ------------------------------------------ | ------- |
-| `core` (default entry)                     | 25.5 kB |
-| `core without bitmaps` (with dependencies) | 37 kB   |
+| `core` (default entry)                     | 26.5 kB |
+| `core without bitmaps` (with dependencies) | 38 kB   |
 | `core/storage/browser`                     | 2 kB    |
 | `core/keyboard/browser`                    | 1 kB    |
 | `reactive-signals`                         | 3 kB    |
