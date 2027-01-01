@@ -1,5 +1,14 @@
 # @filter-enginez/mock-data
 
+## 0.2.7
+
+### Patch Changes
+
+- f1bfb68: The peer range takes msw 3 as well as msw 2 (`^2.0.0 || ^3.0.0`). The handlers are unchanged, and their tests
+  run on both majors.
+
+  <!-- markdownlint-disable-file MD041 -->
+
 ## 0.2.6
 
 ### Patch Changes
