@@ -68,13 +68,6 @@ allowBuilds:
 # the same test rejects one. Delete the entry once the lockfile has moved past that version or the
 # version is older than 7 days. SECURITY.md → "Dependency release age" has the whole procedure.
 minimumReleaseAge: 10080
-minimumReleaseAgeExclude:
-  # GHSA-p9q2-3w37-w9wr (minimatch, moderate: compiling a crafted brace pattern blocks the event loop): fixed in
-  # 11.0.25, published 2026-12-25 21:29 UTC, which requires @isaacs/nonrecursive-glob-match ^1.1.13, published
-  # 2026-12-25 17:58 UTC. eslint, @eslint/config-array and @typescript-eslint/typescript-estree depend on minimatch 11.
-  # Delete both entries after 2027-01-01 21:29 UTC, when both versions are older than the quarantine.
-  - '@isaacs/nonrecursive-glob-match@1.1.13'
-  - 'minimatch@11.0.25'
 
 # ─── Security remediation — force patched transitive versions ──────────────────────────────────────
 # Every advisory `pnpm audit` reports against this tree is in DEV TOOLING — none touch the runtime deps
