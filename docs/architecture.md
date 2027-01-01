@@ -7330,11 +7330,11 @@ Every package runs off the ROOT `vitest.config.ts`, which partitions packages in
 project (the two React bindings, `url-state-router` and `worker-bridge`); no package carries its own Vitest config. A
 `react18` project runs the two React bindings' and `url-state-router`'s tests a second time, on React 18 and
 react-router 7 — the oldest lines their peer ranges (`react@^18.3.0 || ^19.0.0`, `react-router@^7.18.2 || ^8.3.0`) allow
-— while `jsdom` covers React 19 and react-router 8 (§21.6). Tests are co-located as SIBLINGS:
-`packages/<name>/src/**/<Module>.test.ts` sits directly beside `<Module>.ts`. There is not a single `__tests__/`
-directory in the repo, and the only top-level test tree is `tests/tooling/` — a third Vitest project for repo-level
-invariants that belong to no single package. The example apps' own suites, Playwright included, live in the examples
-repository (§21.4).
+— while `jsdom` covers React 19 and react-router 8 (§21.6). An `msw2` project does the same for `mock-data` on msw 2
+(§21.3). Tests are co-located as SIBLINGS: `packages/<name>/src/**/<Module>.test.ts` sits directly beside `<Module>.ts`.
+There is not a single `__tests__/` directory in the repo, and the only top-level test tree is `tests/tooling/` — a third
+Vitest project for repo-level invariants that belong to no single package. The example apps' own suites, Playwright
+included, live in the examples repository (§21.4).
 
 ### §21.2. Coverage policy
 
@@ -7355,6 +7355,11 @@ module in scope.
 `handler-factory.test.ts` exercises the factory end-to-end through `msw/node`'s `setupServer` against a small synthetic
 dataset. The example apps register the same handlers with `setupWorker` in development, so the responses the engine's
 tests assert are the ones the apps are served.
+
+`mock-data` develops against msw 3, and its peer range (`msw@^2.0.0 || ^3.0.0`) also takes msw 2, so both are tested.
+`compat/msw2` is a private, never-published workspace package that pins msw 2.15.0. The `msw2` Vitest project runs
+`mock-data`'s tests a second time with a resolver plugin that answers `msw` and its subpaths as `compat/msw2` would, and
+`pnpm typecheck` compiles the package's source against msw 2's own types with `compat/msw2/tsconfig.json`.
 
 ### §21.4. E2E
 

@@ -1,0 +1,24 @@
+// mock-data's source, type-checked against msw 2's own types (part of `pnpm typecheck`). `paths` sends the
+// source's `msw` import to this folder's copy. `extends` replaces `paths` wholesale, so the base config's
+// `rbush` entry is restated, relative to this file. Tests are left out: they are not what a consumer
+// compiles, and they run on msw 2 through Vitest's `msw2` project.
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "paths": {
+      "msw": ["./node_modules/msw/lib/core/index.d.ts"],
+      "rbush": ["../../packages/core/src/types/rbush.d.ts"]
+    },
+    "resolveJsonModule": true
+  },
+  "include": ["../../packages/mock-data/src/**/*"],
+  "exclude": [
+    "../../packages/mock-data/src/**/*.test.ts",
+    "../../packages/mock-data/src/**/data-full.json",
+    "../../packages/mock-data/src/**/data-real-full.json",
+    "../../packages/mock-data/src/**/data-real-full.ndjson"
+  ]
+}

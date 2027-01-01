@@ -1,0 +1,10 @@
+{
+  "name": "@filter-enginez/compat-msw2",
+  "private": true,
+  "description": "Test-only: msw 2, for running mock-data's tests and type check against the oldest major its peer range allows. Never published.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "msw": "2.15.0"
+  }
+}

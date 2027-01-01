@@ -96,7 +96,7 @@ text is WineEnthusiast's. That is why it is never committed, packaged, or deploy
 pnpm add @filter-enginez/mock-data
 ```
 
-Peer dependencies: `@filter-enginez/core` (same release), `msw@^2.0.0` — supplied by your app.
+Peer dependencies: `@filter-enginez/core` (same release), `msw@^2.0.0 || ^3.0.0` — supplied by your app.
 
 Sub-exports: `@filter-enginez/mock-data/real-estate`, `@filter-enginez/mock-data/wine`,
 `@filter-enginez/mock-data/wine/generator` (worker-safe, generator only), `@filter-enginez/mock-data/books`,

@@ -3,6 +3,8 @@ packages:
   - "benchmarks"
   # Test-only: React 18 and react-router 7 for the React adapters' compatibility run (never published).
   - "compat/react18"
+  # Test-only: msw 2 for mock-data's compatibility run (never published).
+  - "compat/msw2"
 
 # ─── Dependency install-script approvals ───────────────────────────────────────
 # pnpm blocks dependency lifecycle scripts by default (a package's `postinstall` is arbitrary code
@@ -16,12 +18,10 @@ allowBuilds:
   # bundles every budgeted entry with esbuild and `tsx` runs the benchmarks on it; Vite, under
   # Vitest, depends on it too.
   esbuild: true
-  # msw's postinstall copies `mockServiceWorker.js` into the directories named by the installing
-  # project's `msw.workerDirectory` field. Nothing in this repo declares one — `mock-data` ships the
-  # handlers, and its tests run them through `msw/node`'s `setupServer` — so here the script reads
-  # the root `package.json` and exits. It stays approved because it is harmless here and load-bearing
-  # in the examples repository, whose apps serve the handlers through the browser worker.
-  msw: true
+  # msw 2's postinstall copies `mockServiceWorker.js` into the directories named by the installing
+  # project's `msw.workerDirectory` field. Nothing in this repo declares one, so it has nothing to do
+  # here and stays denied. Only `compat/msw2` installs msw 2; msw 3 has no install script.
+  msw: false
 
 # ─── Supply-chain policy: the 7-day release-age quarantine ─────────────────────
 # 🟢 **pnpm 12 REPORTS an unrecognized setting in this file instead of ignoring it.** Under pnpm 11 and
@@ -127,38 +127,6 @@ minimumReleaseAgeExclude:
 # override present in the lockfile, every resolved copy below its cap — because a rule that lives only
 # in a comment generates wrong entries, and the entries then look like evidence for the rule.
 #
-# ── 🔴 `cookie` — why the cap is `<2.0.0` ─────────────────────────────────────────────────────────────
-#
-# `cookie: '>=0.7.0'` is for CVE-2024-47764 (out-of-bounds characters in cookie name / path / domain),
-# patched in 0.7.0. Unbounded, it floats to 2.x, and cookie 2.x RENAMED THE ENTIRE API:
-#
-#   parse -> parseCookie        serialize -> stringifySetCookie
-#
-# `@sveltejs/kit@2.70.3` declares `cookie: ^0.6.0` and imports `{ parse, serialize }`. Against 2.x
-# those exports do not exist, so SvelteKit's SSR runtime fails to evaluate — `The requested module
-# 'cookie' does not provide an export named 'serialize'` — and every Playwright project behind a
-# SvelteKit dev server is dead before the first test runs.
-#
-# 🔴 AND NO TYPE CHECK CATCHES IT. Kit ships `@types/cookie@0.6.0` as its own dependency, so TypeScript
-# resolves `serialize` from the 0.6 type stubs while Node resolves a module that does not export it.
-# `pnpm typecheck` stays green. cookie 2.x even keeps a TYPE called `SerializeOptions` "for backward
-# compatibility" while having dropped the function — the type survives the rename and the value does
-# not, which is the worst possible combination for catching this early.
-#
-# 🟢 THE CAP IS FORCED RATHER THAN CHOSEN. The two consumers declare incompatible ranges:
-#
-#   @sveltejs/kit@2.70.3  cookie: ^0.6.0   needs `parse` / `serialize`
-#   msw@2.15.0            cookie: ^1.1.1   needs `parseCookie` / `stringifySetCookie`
-#
-# `cookie@1.1.1` is the only line that satisfies BOTH, because 1.x ships the new names AND keeps the
-# old ones as aliases — `export { stringifySetCookie as serialize, parseCookie as parse }`, with a
-# `(name, val, options)` overload matching how kit calls it. 2.x dropped the aliases; `<1.0.0` would
-# resolve 0.7.x and break msw instead. So one cap serves both consumers and installs a single copy.
-#
-# ⚠ In THIS repository `msw` is the only consumer of `cookie`; SvelteKit lives in the examples
-# repository, whose workspace carries the same cap for both. The cap stays here because msw needs
-# `>=1.1.1` and nothing here may float to 2.x.
-#
 # ── `markdown-it` ──────────────────────────────────────────────────────────────────────────────────
 #
 # The floor is 15.0.3, the release that fixes GHSA-gfr2-rv44-r23c and GHSA-vfgh-jcmw-g37q (quadratic-time parsing of
@@ -181,7 +149,6 @@ overrides:
   'react-dom@>=19': '^19.2.7'
   esbuild: '>=0.28.2 <0.29.0'
   postcss: '>=8.5.29 <9.0.0'
-  cookie: '>=0.7.0 <2.0.0'
   linkify-it: '>=6.1.0 <7.0.0'
   markdown-it: '>=15.0.3 <16.0.0'
   'brace-expansion@^5.0.0': '>=5.0.8 <6.0.0'

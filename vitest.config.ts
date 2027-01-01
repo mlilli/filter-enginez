@@ -113,6 +113,30 @@ const resolveFromReact18: Plugin = {
 	},
 };
 
+/** The packages whose tests also run on msw 2 (the `msw2` project). */
+const MSW_2_TEST_PACKAGES: readonly string[] = ['mock-data'];
+
+/** msw and its subpaths (`msw/node`). */
+const MSW_SPECIFIERS = /^msw(?:\/.*)?$/u;
+
+/** `require`, as if from `compat/msw2`. */
+const requireFromMsw2 = createRequire(resolve(dirname(fileURLToPath(import.meta.url)), 'compat/msw2/package.json'));
+
+/**
+ * Resolve msw as `compat/msw2` would: mock-data develops against msw 3, and its peer range also takes msw 2.
+ *
+ * @remarks
+ * `require.resolve` picks msw 2's CommonJS files for both `msw` and `msw/node`, so the handlers and the
+ * server share one copy of msw's core.
+ */
+const resolveFromMsw2: Plugin = {
+	enforce: 'pre',
+	name: 'resolve-from-msw2',
+	resolveId(source: string): string | null {
+		return MSW_SPECIFIERS.test(source) ? requireFromMsw2.resolve(source) : null;
+	},
+};
+
 /**
  * Build a Vitest `include` glob that scopes to the `*.test.{ts,tsx}` files under
  * the `src/` of the supplied workspace packages.
@@ -190,6 +214,17 @@ export default defineConfig({
 					environment: 'jsdom',
 					include: [buildPackageTestGlob(REACT_18_TEST_PACKAGES)],
 					name: 'react18',
+				},
+			},
+			{
+				// mock-data's tests again, on msw 2: the oldest major its peer range allows (`compat/msw2`). The
+				// `node` project is the msw 3 half.
+				extends: true,
+				plugins: [resolveFromMsw2],
+				test: {
+					environment: 'node',
+					include: [buildPackageTestGlob(MSW_2_TEST_PACKAGES)],
+					name: 'msw2',
 				},
 			},
 			{

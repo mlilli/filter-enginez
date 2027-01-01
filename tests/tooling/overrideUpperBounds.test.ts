@@ -16,11 +16,11 @@
  *
  * ## What one uncapped override breaks, because it is the argument for this guard
  *
- * `cookie@2.x` renamed its entire API — `parse` → `parseCookie`, `serialize` → `stringifySetCookie`.
- * `@sveltejs/kit` declares `cookie: ^0.6.0` and imports `{ parse, serialize }`. If an open-ended
- * `cookie: '>=0.7.0'` override floats to 2.x, those exports do not exist, SvelteKit's SSR runtime
- * fails to evaluate, and every Playwright project behind a SvelteKit dev server dies before the first
- * test runs.
+ * The case is the examples repository's, whose workspace carries this same guard. `cookie@2.x` renamed
+ * its entire API — `parse` → `parseCookie`, `serialize` → `stringifySetCookie`. `@sveltejs/kit` declares
+ * `cookie: ^0.6.0` and imports `{ parse, serialize }`. If an open-ended `cookie: '>=0.7.0'` override
+ * floats to 2.x, those exports do not exist, SvelteKit's SSR runtime fails to evaluate, and every
+ * Playwright project behind a SvelteKit dev server dies before the first test runs.
  *
  * 🔴 **And no type check catches it.** Kit ships `@types/cookie@0.6.0` as its own dependency, so
  * TypeScript resolves `serialize` from the 0.6 stubs while Node resolves a module that does not export
