@@ -51,8 +51,10 @@ engine.getResultCount(); // cheaper when you only need the number
 ```
 
 Rules AND together. To OR the rules of one facet, name them in a group (`engine.addGroup({ id, filterIds })`); for any
-other OR / NOT, compose with `and` / `or` / `not` and pass the result to `engine.setExpression(...)`. The bitmap path
-serves conjunctions, so an expression or an `'or'` group is evaluated per item instead — the results are the same.
+other OR / NOT, compose with `and` / `or` / `not` and pass the result to `engine.setExpression(...)`, or register the
+composite with `addRule` beside the flat rules. With bitmaps on, the bitmap path answers every one of these shapes from
+the rules' bitmaps (`and` as intersection, `or` as union, `not` as complement), so a rule nested in a composite still
+reaches the index that serves it.
 
 ## Errors
 

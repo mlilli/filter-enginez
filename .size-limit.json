@@ -3,14 +3,14 @@
     "name": "core",
     "path": "packages/core/dist/index.js",
     "ignore": ["@preact/signals-core", "fuse.js", "microdiff", "rbush", "roaring-wasm"],
-    "limit": "26.5 kB",
+    "limit": "27.5 kB",
     "gzip": true
   },
   {
     "name": "core without bitmaps",
     "path": "packages/core/dist/index.js",
     "import": "{ createFilterEngine, InSetRule, RangeRule }",
-    "limit": "38 kB",
+    "limit": "38.5 kB",
     "gzip": true
   },
   {

@@ -8,16 +8,21 @@
  * O(items × rules) predicate evaluations (99.3× faster than a predicate pass at 10k items with
  * warm bitmaps; see `benchmarks/RESULTS.md`).
  *
- * **The bitmap path serves conjunctions only.** It engages for flat-map mode when every filter
- * group is conjunctive and the working set is the source data. Expression mode, an `'or'` group
- * spanning two or more registered rules, or a narrowed working set make
- * {@link BitmapIndex.tryComputeResults} and {@link BitmapIndex.simulateIntersection} return
- * `null`, and the caller evaluates with the predicate path instead — same answer, different cost.
+ * **The bitmap path answers any filter expression over the source data.** The effective expression —
+ * the registered rules ANDed, with filter groups folded in, or an explicit `setExpression` tree — is
+ * answered from bitmaps by `composeBitmap`: `and` as the intersection, `or` as the union, `not` as the
+ * complement against the live slots, with each registered rule's bitmap read from the cache and every
+ * other node answered by an index or a scan confined to the slots its siblings left undecided. A working
+ * set narrower than the source data (bitmaps index the source data) makes
+ * {@link BitmapIndex.tryComputeResults} and {@link BitmapIndex.simulateIntersection} return `null`, and
+ * the caller evaluates with the predicate path instead — same answer, different cost.
  *
  * **Lazy per-rule build.** A rule's bitmap is built on first access, read from an index when one
- * answers the rule (`RuleIndexes`), else by predicate evaluation across the current source data
- * (`O(items)` per rule, one-time). Cached and reused; cleared on `invalidateRule(ruleId)`
- * (`RULE_CHANGED`), `invalidateAllRules()` (`RULES_CLEARED`, `RESET`) or `clear()` (`SOURCE_DATA_SET`).
+ * answers the rule (`RuleIndexes`), composed from its children's bitmaps for a `CompositeRule`, else by
+ * predicate evaluation across the current source data (`O(items)` per rule, one-time). Cached and
+ * reused; cleared on `invalidateRule(ruleId)` (`RULE_CHANGED`), `invalidateAllRules()` (`RULES_CLEARED`,
+ * `RESET`) or `clear()` (`SOURCE_DATA_SET`). A composite's children get no entries of their own: the
+ * indexes they read persist, and the composite's answer is what is cached.
  *
  * **Auto-engagement threshold.** In `'auto'` mode, the bitmap path engages when source data
  * length ≥ 500. Below that the bitmap-build cost (one predicate pass) exceeds the
@@ -26,11 +31,12 @@
  * @packageDocumentation
  */
 
+import type { FilterGroup } from '../composition/FilterGroup.js';
 import type { InternalStore } from '../store/InternalStore.js';
 import type { RuleId, SimulationModification } from '../types.js';
 import type { RoaringBitmap32 } from './roaringBitmap.js';
 
-import { isConjunctive } from '../composition/composeFlatExpression.js';
+import { composeFlatExpression } from '../composition/composeFlatExpression.js';
 import { FilterEngineRuleError } from '../errors/index.js';
 import { CompositeRule } from '../rules/CompositeRule.js';
 import { type FilterRule, prepareRuleForCollection } from '../rules/FilterRule.js';
@@ -46,9 +52,11 @@ import {
 	type TextIndexMode,
 } from './accelerationModes.js';
 import { catchUpBitmaps } from './catchUpBitmaps.js';
+import { type BitmapRoutes, bitmapWithin, composeBitmap } from './composeBitmap.js';
 import { freePostings } from './postings.js';
 import { createRoaringBitmap, isBitmapAccelerationReady } from './roaringInit.js';
 import { RuleIndexes } from './RuleIndexes.js';
+import { simulatedExpression } from './simulatedExpression.js';
 
 /**
  * Per-rule compressed bitmap index. Lazy-built, version-invalidated.
@@ -69,6 +77,19 @@ export class BitmapIndex<T> {
 
 	/** The indexes a rule's bitmap is read from instead of a scan (R-tree, text, fields). */
 	private readonly _indexes: RuleIndexes<T>;
+
+	/**
+	 * The effective expression's passing slots, kept for the state they were composed for (the store's
+	 * expression, rules, groups and slot sequence, each replaced, never mutated, on change), so a count and a
+	 * results read compose once. Dropped with the bitmaps it was built from.
+	 */
+	private _answer: {
+		readonly bitmap: RoaringBitmap32;
+		readonly expression: FilterRule | null;
+		readonly groups: readonly FilterGroup[];
+		readonly rules: ReadonlyMap<RuleId, FilterRule>;
+		readonly sequence: number;
+	} | null = null;
 
 	constructor(
 		private readonly _store: InternalStore<T>,
@@ -163,51 +184,60 @@ export class BitmapIndex<T> {
 
 	// #region docs:bitmap-compute-results
 	/**
-	 * Compute the result indices for the currently-active rule set via bitwise AND of all
-	 * rule bitmaps.
+	 * Compute the result indices afresh from the rules' bitmaps: the effective expression (the registered
+	 * rules ANDed, with filter groups folded in, or the explicit expression's tree) composed by
+	 * `composeBitmap`, each registered rule's bitmap read from the cache.
 	 *
-	 * @returns A `Uint32Array` of source-data indices that pass all active rules. Returns the
-	 *   indices of all source data when no rules are active.
+	 * @returns A `Uint32Array` of source-data indices that pass. Returns the indices of all source data
+	 *   when no rule constrains them.
 	 */
 	computeResults(): Uint32Array {
+		return this._positionsOf(true);
+	}
+	// #endregion docs:bitmap-compute-results
+
+	/**
+	 * The result indices as {@link BitmapIndex.computeResults} gives them, composed once per state unless
+	 * `fresh` is asked for.
+	 *
+	 * @param fresh - Compose afresh even when the state is unchanged
+	 * @returns Passing source-data indices, ascending
+	 */
+	private _positionsOf(fresh: boolean): Uint32Array {
 		this._invalidateIfVersionChanged();
 
-		const rules = this._store.rules.value;
-		const items = this._store.sourceData.value;
+		const passing = this._effectiveAnswer(fresh);
 
-		if (rules.size === 0) {
-			// No active rules → all indices pass.
-			const all = new Uint32Array(items.length);
+		if (passing === null) {
+			// Nothing constrains → all indices pass.
+			const all = new Uint32Array(this._store.sourceData.value.length);
 
-			for (let i = 0; i < items.length; i++) {
+			for (let i = 0; i < all.length; i++) {
 				all[i] = i;
 			}
 
 			return all;
 		}
 
-		const passing = this._intersectActive();
-		const slots = passing.toUint32Array();
-
-		// This call's own set: freed now, not left for the garbage collector (see `RoaringBitmap32.dispose`).
-		passing.dispose();
-
-		return this._store.slots.positionsOf(slots);
+		// Bitmaps hold slots; the answer is positions, in the same order (`SourceSlots`).
+		return this._store.slots.positionsOf(passing.toUint32Array());
 	}
-	// #endregion docs:bitmap-compute-results
 
 	/**
 	 * The accelerated answer to "which working-set positions pass?", or `null` when the bitmap
 	 * path cannot give the exact answer right now. Declines when bitmaps are not engaged
-	 * ({@link BitmapIndex.shouldUseBitmap}), in expression mode, when an `'or'` group spans two or
-	 * more registered rules, and when the working set is not the source data (bitmaps index the
-	 * source data). Installed as the store's results accelerator and used by
+	 * ({@link BitmapIndex.shouldUseBitmap}) and when the working set is not the source data (bitmaps
+	 * index the source data). Installed as the store's results accelerator and used by
 	 * `engine.computeResults()`.
 	 *
+	 * @param options - `fresh: true` composes the answer afresh (`engine.computeResults()`, which is what
+	 *   to time); otherwise an answer already composed for the same state, by a count or an earlier read,
+	 *   is read again
+	 * @param options.fresh - Compose afresh even when the state is unchanged
 	 * @returns Passing indices, ascending — identical to the predicate evaluator's — or `null`
 	 */
-	tryComputeResults(): Uint32Array | null {
-		return this._canCompute() ? this.computeResults() : null;
+	tryComputeResults(options: { readonly fresh?: boolean } = {}): Uint32Array | null {
+		return this._canCompute() ? this._positionsOf(options.fresh === true) : null;
 	}
 
 	/**
@@ -221,37 +251,24 @@ export class BitmapIndex<T> {
 			return null;
 		}
 		this._invalidateIfVersionChanged();
-		if (this._store.rules.value.size === 0) {
-			return this._store.sourceData.value.length;
-		}
-		const passing = this._intersectActive();
-		const count = passing.size;
 
-		passing.dispose();
-
-		return count;
+		return this._effectiveAnswer(false)?.size ?? this._store.sourceData.value.length;
 	}
 
 	/**
-	 * Whether the AND of the active rules' bitmaps is the engine's answer: no expression, no working set of
-	 * its own, rules composed only by AND, and bitmaps engaged.
+	 * Whether the bitmaps can give the engine's answer: no working set of its own, and bitmaps engaged.
 	 *
-	 * @returns `true` when it is
+	 * @returns `true` when they can
 	 */
 	private _canCompute(): boolean {
-		const store = this._store;
-
-		return store.expression.value === null
-			&& store.workingSet.value === store.sourceData.value
-			&& isConjunctive(store.rules.value.keys(), store.groups.value)
-			&& this.shouldUseBitmap();
+		return this._store.workingSet.value === this._store.sourceData.value && this.shouldUseBitmap();
 	}
 
 	/**
 	 * Build a one-off bitmap for an arbitrary rule over the current source data, through the same
-	 * routes a registered rule's bitmap takes (R-tree for geo, inverted index for text, predicate
-	 * scan otherwise). Not cached: the caller owns it, and disposes it. Used by the exclusion graph for a
-	 * hypothetical candidate rule.
+	 * routes a registered rule's bitmap takes (R-tree for geo, inverted index for text, composed from
+	 * its children for a composite, predicate scan otherwise). Not cached: the caller owns it, and
+	 * disposes it. Used by the exclusion graph for a hypothetical candidate rule.
 	 * Requires bitmaps to be engaged ({@link BitmapIndex.isReady}).
 	 */
 	buildEphemeralBitmap(rule: FilterRule): RoaringBitmap32 {
@@ -261,106 +278,36 @@ export class BitmapIndex<T> {
 	}
 
 	/**
-	 * Hypothetical intersection for the simulation API — applies a modification to a clone of
-	 * the active rule set, computes the resulting items, returns them.
+	 * The simulation API's answer from bitmaps: the modified expression (`simulatedExpression`) composed
+	 * from the rules' bitmaps, each unchanged registered rule's read from the cache.
 	 *
 	 * @param modification - The hypothetical modification to apply
-	 * @returns The would-be result items, or `null` if the bitmap path can't handle this
-	 *   modification. The caller falls back to predicate evaluation when `null` is returned.
+	 * @returns The would-be result items, or `null` if the bitmap path can't answer it. The caller
+	 *   falls back to predicate evaluation when `null` is returned.
 	 *
 	 * @remarks
-	 * Modifications the bitmap path handles cleanly:
-	 *   - `withRule: [id, rule]` — build the new rule's bitmap on the fly, AND it into the chain
-	 *   - `withoutRule: id` — skip that rule's bitmap from the AND chain
-	 *   - `ignoreRules: [ids]` — skip those rules' bitmaps from the AND chain
-	 *
-	 * Modifications the bitmap path declines:
+	 * Every modification over the current source data is answered: `withRule`, `withoutRule`,
+	 * `ignoreRules`, `withExpression` (set or cleared), with filter groups folded in. Declined:
 	 *   - `withSourceData` — would invalidate the index against a different corpus
-	 *   - `withExpression` set to a non-null `CompositeRule` (OR / NOT need recursive eval)
-	 *   - Engine currently in expression mode (active expression isn't a simple AND chain)
 	 *   - A working set that differs from the source data (bitmaps index the source data)
-	 *   - An `'or'` group that would span two or more of the effective rules
+	 *   - Bitmaps not engaged
 	 */
 	simulateIntersection(modification: SimulationModification): null | readonly T[] {
 		if (!this._canSimulate(modification)) {
 			return null;
 		}
+		const expression = simulatedExpression(this._store, modification);
 
-		const items = this._store.sourceData.value;
-		const ignoredIds = new Set(modification.ignoreRules ?? []);
-
-		// Build the effective rule list: start from active rules, apply withoutRule + ignoreRules.
-		const ruleIds: RuleId[] = [];
-
-		for (const id of this._store.rules.value.keys()) {
-			if (ignoredIds.has(id)) {
-				continue;
-			}
-			if (modification.withoutRule === id) {
-				continue;
-			}
-			ruleIds.push(id);
+		if (expression === null) {
+			// Nothing constrains → all items pass.
+			return [...this._store.sourceData.value];
 		}
-		const effectiveIds = modification.withRule ? [...ruleIds, modification.withRule[0]] : ruleIds;
-
-		if (!isConjunctive(effectiveIds, this._store.groups.value)) {
-			return null;
-		}
-
 		this._invalidateIfVersionChanged();
 
-		// Build the working bitmap chain.
-		const bitmaps: RoaringBitmap32[] = [];
+		const passing = this._answerFor(expression);
+		const slots = passing.toArray();
 
-		for (const id of ruleIds) {
-			// If the with-rule's id matches an active rule, skip the cached version — the
-			// WITH-version is added below.
-			if (modification.withRule && modification.withRule[0] === id) {
-				continue;
-			}
-			bitmaps.push(this.getBitmap(id));
-		}
-
-		// Append the withRule bitmap if present: this call's own, freed with the accumulator below.
-		const hypothetical = modification.withRule === undefined ? undefined : this._buildBitmapForRule(modification.withRule[1]);
-
-		if (hypothetical !== undefined) {
-			bitmaps.push(hypothetical);
-		}
-
-		if (bitmaps.length === 0) {
-			// No effective rules → all items pass.
-			return [...items];
-		}
-
-		// Sort smallest-first for fastest intersection, then AND.
-		bitmaps.sort((a, b) => a.size - b.size);
-
-		const [smallest] = bitmaps;
-
-		/* v8 ignore next 3 -- defensive: bitmaps.length === 0 handled above, so `smallest` is always defined */
-		if (smallest === undefined) {
-			return [...items];
-		}
-		const accumulator = smallest.clone();
-
-		for (let i = 1; i < bitmaps.length; i++) {
-			const next = bitmaps[i];
-
-			/* v8 ignore next 3 -- defensive: noUncheckedIndexedAccess guard; bitmaps is dense */
-			if (next === undefined) {
-				continue;
-			}
-			accumulator.andInPlace(next);
-			if (accumulator.size === 0) {
-				break;
-			}
-		}
-
-		const slots = accumulator.toArray();
-
-		accumulator.dispose();
-		hypothetical?.dispose();
+		passing.dispose();
 
 		return this._itemsAt(slots);
 	}
@@ -369,6 +316,7 @@ export class BitmapIndex<T> {
 	invalidateRule(ruleId: RuleId): void {
 		this._bitmaps.get(ruleId)?.dispose();
 		this._bitmaps.delete(ruleId);
+		this._dropAnswer();
 	}
 
 	/**
@@ -395,44 +343,129 @@ export class BitmapIndex<T> {
 
 	// #region docs:bitmap-intersect
 	/**
-	 * The slots passing every active rule: the AND of their bitmaps.
+	 * The effective expression's passing slots, composed once per state. Composed from the expression as set,
+	 * or as the flat rules and groups compose (`composeFlatExpression`), not from the store's simplified
+	 * `effectiveExpression`: simplifying rebuilds composites, and a registered composite is found in the cache
+	 * by identity. The answer is the same; the evaluator's empty-operand rules hold in `composeBitmap` too.
 	 *
+	 * @param fresh - Compose afresh even when the state is unchanged
+	 * @returns The index's own bitmap (read it at once), or `null` when no rule constrains the items
+	 */
+	private _effectiveAnswer(fresh: boolean): RoaringBitmap32 | null {
+		const store = this._store;
+		const expression = store.expression.value;
+		const rules = store.rules.value;
+		const groups = store.groups.value;
+		const { sequence } = store.slots;
+		const answer = this._answer;
+
+		if (!fresh && answer !== null && answer.expression === expression && answer.rules === rules && answer.groups === groups
+			&& answer.sequence === sequence) {
+			return answer.bitmap;
+		}
+		this._dropAnswer();
+		const effective = expression ?? composeFlatExpression(rules, groups);
+
+		if (effective === null) {
+			return null;
+		}
+		const bitmap = this._answerFor(effective);
+
+		this._answer = { bitmap, expression, groups, rules, sequence };
+
+		return bitmap;
+	}
+
+	/**
+	 * The live slots passing an expression: each registered rule's bitmap from the cache (built on first
+	 * read), every other node composed (`composeBitmap`) or read from an index or a scan.
+	 *
+	 * @param expression - The expression
 	 * @returns A fresh bitmap the caller owns, and disposes
 	 */
-	private _intersectActive(): RoaringBitmap32 {
-		const rules = this._store.rules.value;
+	private _answerFor(expression: FilterRule): RoaringBitmap32 {
+		const live = this._liveSlots();
+		const passing = bitmapWithin(expression, live, this._routes(true));
 
-		// Start with a clone of the smallest bitmap (smallest-first → fastest AND chain). Bitmaps hold slots;
-		// the answer is positions, in the same order (`SourceSlots`).
-		const ruleIds = [...rules.keys()];
-		const bitmapsForRules = ruleIds.map((id) => this.getBitmap(id));
+		live.dispose();
 
-		bitmapsForRules.sort((a, b) => a.size - b.size);
-
-		const [smallest] = bitmapsForRules;
-
-		/* v8 ignore next 3 -- defensive: rules.size > 0 checked above, so `smallest` is always defined; guard keeps access type-safe */
-		if (smallest === undefined) {
-			return createRoaringBitmap();
-		}
-		const accumulator = smallest.clone();
-
-		for (let i = 1; i < bitmapsForRules.length; i++) {
-			const next = bitmapsForRules[i];
-
-			/* v8 ignore next 3 -- defensive: noUncheckedIndexedAccess guard; bitmapsForRules is dense */
-			if (next === undefined) {
-				continue;
-			}
-			accumulator.andInPlace(next);
-			if (accumulator.size === 0) {
-				break;
-			} // Short-circuit on empty intersection.
-		}
-
-		return accumulator;
+		return passing;
 	}
 	// #endregion docs:bitmap-intersect
+
+	/**
+	 * Where a node's bitmap comes from, for `composeBitmap`.
+	 *
+	 * @param withCache - Whether a registered rule's bitmap is read from the cache. Off while building a
+	 *   registered composite's own bitmap, whose children are answered afresh
+	 * @returns The routes
+	 */
+	private _routes(withCache: boolean): BitmapRoutes {
+		const ids = new Map<FilterRule, RuleId>();
+
+		if (withCache) {
+			for (const [id, rule] of this._store.rules.value) {
+				ids.set(rule, id);
+			}
+		}
+
+		return {
+			indexed: (rule, within) => this._indexes.bitmapFor(rule, within),
+			registered: (rule) => {
+				const id = ids.get(rule);
+
+				return id === undefined ? undefined : this.getBitmap(id);
+			},
+			scan: (rule, domain) => this._scan(rule, domain),
+		};
+	}
+
+	/**
+	 * The slots that hold an item: every slot but those a removal emptied.
+	 *
+	 * @returns A fresh bitmap the caller owns
+	 */
+	private _liveSlots(): RoaringBitmap32 {
+		const slotItems = this._store.slots.items;
+		const live = createRoaringBitmap().addRange(0, slotItems.length);
+
+		for (let slot = 0; slot < slotItems.length; slot++) {
+			if (slotItems[slot] === undefined) {
+				live.remove(slot);
+			}
+		}
+
+		return live;
+	}
+
+	/**
+	 * The slots of a domain whose items pass a rule, by its `action`, prepared over those items only.
+	 *
+	 * @param rule - The rule
+	 * @param domain - Live slots
+	 * @returns A fresh bitmap the caller owns
+	 */
+	private _scan(rule: FilterRule, domain: RoaringBitmap32): RoaringBitmap32 {
+		const slotItems = this._store.slots.items;
+		const slots = domain.toArray();
+		const items = slots.map((slot) => slotItems[slot]);
+		const passing = createRoaringBitmap();
+
+		prepareRuleForCollection(rule, items);
+		for (let i = 0; i < slots.length; i++) {
+			if (rule.action(items[i], rule)) {
+				passing.add(slots[i] as number);
+			}
+		}
+
+		return passing;
+	}
+
+	/** Free the kept answer to the effective expression. */
+	private _dropAnswer(): void {
+		this._answer?.bitmap.dispose();
+		this._answer = null;
+	}
 
 	/**
 	 * The items some slots hold, in slot order, which is source order.
@@ -458,18 +491,11 @@ export class BitmapIndex<T> {
 	}
 
 	/**
-	 * Whether the store and modification are within the bitmap path's competence: no data swap,
-	 * no expression (current or hypothetical), the working set is the source data, and bitmaps
-	 * are engaged. The group check needs the modified rule ids, so it stays in the caller.
+	 * Whether the store and modification are within the bitmap path's competence: no data swap, the
+	 * working set is the source data, and bitmaps are engaged.
 	 */
 	private _canSimulate(modification: SimulationModification): boolean {
-		const store = this._store;
-
-		return modification.withSourceData === undefined
-			&& modification.withExpression === undefined
-			&& store.expression.value === null
-			&& store.workingSet.value === store.sourceData.value
-			&& this.isReady;
+		return modification.withSourceData === undefined && this._canCompute();
 	}
 
 	/**
@@ -480,6 +506,7 @@ export class BitmapIndex<T> {
 	private _freeBitmaps(): void {
 		freePostings(this._bitmaps);
 		this._bitmaps.clear();
+		this._dropAnswer();
 	}
 
 	// #region docs:bitmap-lazy-build
@@ -509,16 +536,21 @@ export class BitmapIndex<T> {
 	}
 
 	/**
-	 * Build the per-rule bitmap: read from an index when one answers the rule (`RuleIndexes`: the
-	 * R-tree, the text postings, the field indexes), else by predicate-evaluating each source-data
-	 * item against the rule, a one-time O(items) cost. The bitmap caches until invalidation.
-	 *
-	 * `CompositeRule` inputs would normally short-circuit through the predicate evaluator
-	 * recursively, which works but defeats the bitmap-acceleration purpose. The
-	 * `simulateIntersection` / `computeResults` callers only pass leaf rules into this method
-	 * in typical use; for completeness we still evaluate composites here (correct but slow).
+	 * Build the per-rule bitmap: composed from its children's bitmaps for a `CompositeRule`
+	 * (`composeBitmap`, over the live slots), else read from an index when one answers the rule
+	 * (`RuleIndexes`: the R-tree, the text postings, the field indexes), else by predicate-evaluating
+	 * each source-data item against the rule, a one-time O(items) cost. The bitmap caches until
+	 * invalidation.
 	 */
 	private _buildBitmapForRule(rule: FilterRule): RoaringBitmap32 {
+		if (rule instanceof CompositeRule) {
+			const live = this._liveSlots();
+			const passing = composeBitmap(rule, live, this._routes(false));
+
+			live.dispose();
+
+			return passing;
+		}
 		// An index answers exactly what the scan below would, when one can (`RuleIndexes`).
 		const indexed = this._indexes.bitmapFor(rule);
 
@@ -530,23 +562,6 @@ export class BitmapIndex<T> {
 		const bitmap = createRoaringBitmap();
 
 		prepareRuleForCollection(rule, this._store.sourceData.value);
-		if (rule instanceof CompositeRule) {
-			// Composite — defer to predicate evaluation per item. Rare in flat-map mode; the
-			// normal arrival path for composites is `engine.setExpression(...)` which short-
-			// circuits this whole code path via the expression-mode guard in
-			// `simulateIntersection`.
-			for (let i = 0; i < items.length; i++) {
-				const item = items[i];
-
-				if (item !== undefined && rule.action(item, rule)) {
-					bitmap.add(i);
-				}
-			}
-
-			return bitmap;
-		}
-
-		// Leaf rule — direct predicate evaluation.
 		for (let i = 0; i < items.length; i++) {
 			const item = items[i];
 

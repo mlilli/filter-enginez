@@ -12,10 +12,11 @@
  *   - `or()` with zero children → `true` (degenerate; treated as no constraint)
  *   - `not()` with zero children → `true` (degenerate)
  *
- * This is the **predicate-style** evaluator — runs `rule.action()` per item. When bitmap
- * acceleration is engaged, the store answers flat conjunctions from `internals/BitmapIndex`
- * (`tryComputeResults`) instead and falls back to this evaluator otherwise — same results
- * either way.
+ * This is the **predicate-style** evaluator — runs `rule.action()` per item, and the
+ * correctness reference. When bitmap acceleration is engaged over the source data, the store
+ * answers every expression from bitmaps instead (`internals/BitmapIndex`, composing with
+ * `internals/composeBitmap`, which holds these same empty-operand rules) and falls back to this
+ * evaluator otherwise — same results either way.
  *
  * @packageDocumentation
  */

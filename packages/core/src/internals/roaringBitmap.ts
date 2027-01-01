@@ -33,6 +33,14 @@ export interface RoaringBitmap32 {
 	 */
 	add(value: number): this;
 	/**
+	 * Add every integer from `start` up to, but not including, `end`.
+	 *
+	 * @param start - The first integer added
+	 * @param end - One past the last integer added
+	 * @returns This bitmap
+	 */
+	addRange(start: number, end: number): this;
+	/**
 	 * How many integers both sets hold, without building the intersection.
 	 *
 	 * @param other - The other set
@@ -45,6 +53,12 @@ export interface RoaringBitmap32 {
 	 * @param other - The other set
 	 */
 	andInPlace(other: RoaringBitmap32): void;
+	/**
+	 * Drop every integer the other set holds.
+	 *
+	 * @param other - The other set
+	 */
+	andNotInPlace(other: RoaringBitmap32): void;
 	/**
 	 * A copy of this set.
 	 *

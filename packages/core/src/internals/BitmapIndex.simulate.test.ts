@@ -2,8 +2,8 @@
  * @remarks
  * Behavior-asserting unit tests for {@link BitmapIndex.simulateIntersection} — the
  * hypothetical-intersection surface backing the simulation API. Covers every decline path
- * (`withSourceData`, `withExpression`, active expression mode, not-ready) and every handled
- * modification: `withRule` (both as a brand-new rule and as an override of an active rule id),
+ * (`withSourceData`, not-ready) and every handled modification: `withExpression` (set and
+ * cleared), active expression mode, `withRule` (both as a brand-new rule and as an override of an active rule id),
  * `withoutRule`, `ignoreRules`, the no-effective-rules -> all-items case, the AND chain with
  * smallest-first ordering, the empty-intersection short-circuit, and index-to-item
  * conversion. The split from `BitmapIndex.test.ts` keeps each suite under the 500-line cap.
@@ -63,26 +63,6 @@ describe('BitmapIndex.simulateIntersection — decline paths (returns null)', ()
 		expect(index.simulateIntersection(mod)).toBeNull();
 	});
 
-	it('declines a withExpression modification (both null and set)', () => {
-		const index = new BitmapIndex(makeStore(), 'bitmap');
-
-		expect(index.simulateIntersection({ withExpression: null })).toBeNull();
-		expect(
-			index.simulateIntersection({
-				withExpression: new CompositeRule('and', [colorRule('red')]),
-			}),
-		).toBeNull();
-	});
-
-	it('declines when the engine is in expression mode', () => {
-		const store = makeStore();
-
-		store.expression.value = new CompositeRule('or', [colorRule('red'), colorRule('white')]);
-		const index = new BitmapIndex(store, 'bitmap');
-
-		expect(index.simulateIntersection({})).toBeNull();
-	});
-
 	it('declines when the bitmap path is not ready (predicate mode)', () => {
 		const index = new BitmapIndex(makeStore(), 'predicate');
 
@@ -91,6 +71,34 @@ describe('BitmapIndex.simulateIntersection — decline paths (returns null)', ()
 });
 
 describe('BitmapIndex.simulateIntersection — handled modifications', () => {
+	it('answers a withExpression modification, set or cleared', () => {
+		const store = makeStore();
+
+		setRules(store, [['size4', sizeRule(4)]]);
+		store.expression.value = new CompositeRule('or', [colorRule('white'), sizeRule(0)]);
+		const index = new BitmapIndex(store, 'bitmap');
+
+		// Cleared: the flat rules apply.
+		expect(index.simulateIntersection({ withExpression: null })).toEqual([{ color: 'red', size: 4 }]);
+		expect(
+			index.simulateIntersection({
+				withExpression: new CompositeRule('and', [colorRule('red'), new CompositeRule('not', [sizeRule(2)])]),
+			}),
+		).toEqual([{ color: 'red', size: 0 }, { color: 'red', size: 4 }]);
+	});
+
+	it('answers the active expression in expression mode, which the flat rules do not change', () => {
+		const store = makeStore();
+
+		setRules(store, [['size4', sizeRule(4)]]);
+		store.expression.value = new CompositeRule('or', [colorRule('white'), sizeRule(0)]);
+		const index = new BitmapIndex(store, 'bitmap');
+		const expected = [0, 1, 3, 5].map((size) => ({ color: size % 2 === 0 ? 'red' : 'white', size }));
+
+		expect(index.simulateIntersection({})).toEqual(expected);
+		expect(index.simulateIntersection({ withRule: ['size2', sizeRule(2)] })).toEqual(expected);
+	});
+
 	it('returns all items when there are no effective rules', () => {
 		const store = makeStore();
 		const index = new BitmapIndex(store, 'bitmap');

@@ -7,6 +7,7 @@
 import type { Scenario } from '../scenario.js';
 
 import { bayesianSuggestScenario } from './bayesian-suggest.bench.js';
+import { compositeFuzzyExpressionScenario, compositeFuzzyRuleScenario } from './composite-fuzzy-query.bench.js';
 import { rangeRuleQueryScenario, valueRuleQueryScenario } from './field-index-query.bench.js';
 import { filterIntersectionScenario } from './filter-intersection.bench.js';
 import { fuzzyLooseScenario, fuzzyMultiKeyScenario, fuzzyStrictScenario } from './fuzzy-search-query.bench.js';
@@ -46,6 +47,8 @@ export const scenarios: readonly Scenario[] = [
 	fuzzyStrictScenario,
 	fuzzyLooseScenario,
 	fuzzyMultiKeyScenario,
+	compositeFuzzyRuleScenario,
+	compositeFuzzyExpressionScenario,
 	replayActionLog50Scenario,
 	replayActionLogScenario,
 	replayActionLog5000Scenario,

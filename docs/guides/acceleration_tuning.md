@@ -276,10 +276,10 @@ again and again over a small corpus, and builds from a field's first rule instea
 
 ## Measuring instead of guessing
 
-`engine.computeResults()` recomputes the result indices on every call — the bitmap AND-chain when bitmaps are engaged,
-otherwise a copy of the predicate answer — and returns a `Uint32Array` equal to `getResultIndices()`. Unlike
-`getResultIndices()`, a memoized signal that hands back a cached array until the next change, it is what to time if you
-want to measure the filter rather than a cache hit.
+`engine.computeResults()` recomputes the result indices on every call — composed from the rules' bitmaps when bitmaps
+are engaged, otherwise a copy of the predicate answer — and returns a `Uint32Array` equal to `getResultIndices()`.
+Unlike `getResultIndices()`, a memoized signal that hands back a cached array until the next change, it is what to time
+if you want to measure the filter rather than a cache hit.
 
 ```ts
 import type { FilterEngine } from '@filter-enginez/core';
@@ -347,15 +347,14 @@ replaces the data or `destroy()` ends the engine.
 
 ## When the bitmap path steps aside
 
-**The bitmap path serves conjunctions over the full source data.** It is a bitwise AND across the active rules' bitmaps,
-which is exactly "every rule must pass". So it steps aside — and the predicate evaluator answers, with identical results
-— when:
+**The bitmap path serves any filter over the full source data.** Flat rules AND their bitmaps; an `'or'` group, an
+expression set with `engine.setExpression(...)` and a composite registered with `addRule` are answered from their rules'
+bitmaps too — `and` as intersection, `or` as union, `not` as complement — so a `FuzzySearchRule` or a value rule nested
+in `or(...)` still reaches the text or field index. It steps aside — and the predicate evaluator answers, with identical
+results — only when `setWorkingSet(...)` has narrowed the working set (bitmaps index the source data).
 
-- an expression is set (`engine.setExpression(...)` with OR / NOT composition),
-- a filter group with `composition: 'or'` spans two or more registered rules, or
-- `setWorkingSet(...)` has narrowed the working set (bitmaps index the source data).
-
-Flat rules and `'and'` groups AND together; anything else is evaluated per item.
+A rule no index serves (a `PredicateRule`, say) nested in a composite is checked only on the rows its siblings left
+undecided: in an `and`, the rows every other child kept; in an `or`, the rows no other child kept.
 
 Three layers are **inert** rather than slow when the bitmap path is off, because they serve the bitmap build:
 `spatialIndex`, `textIndex` and `fieldIndex`. The exclusion graph is built from bitmaps too. So `bitmap: 'off'` turns

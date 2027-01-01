@@ -5,7 +5,9 @@
  *
  * @remarks
  * Per `docs/architecture.md` §6 and §8. Owned by `BitmapIndex`, which asks {@link RuleIndexes.bitmapFor}
- * before it scans. Every index is keyed by the rule's `field` extractor (NOT the rule), so all rules that
+ * before it scans, for a registered rule and for every leaf of a composite (`composeBitmap`), whose
+ * siblings may already have settled most slots: the routes that confirm item by item then confirm only
+ * the slots still undecided. Every index is keyed by the rule's `field` extractor (NOT the rule), so all rules that
  * read one field share it and a rule's changed config never rebuilds it; each catches up with in-place
  * source changes on its own (`SourceSlots`), and {@link RuleIndexes.clear} drops them all.
  *
@@ -93,16 +95,19 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 	 * scans.
 	 *
 	 * @param rule - The rule
+	 * @param within - The slots the answer is needed for, when not all of them (a composite's child, whose
+	 *   siblings settled the rest): the routes that confirm item by item confirm only these, and the exact
+	 *   routes answer in full, for the caller to narrow
 	 * @returns The passing slots, or `null`
 	 */
-	bitmapFor(rule: FilterRule): RoaringBitmap32 | null {
+	bitmapFor(rule: FilterRule, within?: RoaringBitmap32): RoaringBitmap32 | null {
 		// Gated on a positive radius: `queryRadius` returns nothing at radius 0, where the scan keeps an
 		// item sitting exactly on the center.
 		if (rule instanceof GeoProximityRule && this._modes.spatial !== 'off' && rule.config.radiusKm > 0) {
 			return this._geoBitmap(rule);
 		}
 		if (rule instanceof TextSearchRule || rule instanceof FuzzySearchRule) {
-			return this._engages(this._modes.text, TEXT_INDEX_AUTO_THRESHOLD) ? this._textBitmap(rule) : null;
+			return this._engages(this._modes.text, TEXT_INDEX_AUTO_THRESHOLD) ? this._textBitmap(rule, within) : null;
 		}
 
 		return this._fieldEngages(rule)
@@ -228,10 +233,13 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 	 *   over the survivors (one Fuse search across them) and each confirmed with its `action`.
 	 * - **bypass** — `null`.
 	 *
+	 * Given `within`, the candidate and confirm routes confirm only the survivors inside it.
+	 *
 	 * @param rule - The text rule
+	 * @param within - The slots the answer is needed for, or `undefined` for all
 	 * @returns The passing slots, or `null`
 	 */
-	private _textBitmap(rule: FuzzySearchRule | TextSearchRule): RoaringBitmap32 | null {
+	private _textBitmap(rule: FuzzySearchRule | TextSearchRule, within: RoaringBitmap32 | undefined): RoaringBitmap32 | null {
 		const plan = compileTextPlan(rule);
 
 		if (plan.strategy === 'bypass' || (plan.strategy === 'confirm' && this._modes.text !== 'on')) {
@@ -240,7 +248,7 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 		const items = this._store.slots.items;
 
 		if (plan.strategy === 'candidate') {
-			return createRoaringBitmap(confirmFuzzyCandidates(rule, items, this._fuzzyCandidates(rule, plan)));
+			return createRoaringBitmap(confirmFuzzyCandidates(rule, items, this._fuzzyCandidates(rule, plan, within)));
 		}
 		const index = this._textIndexes.get(this._store, rule, plan.fold);
 
@@ -251,6 +259,9 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 
 		if (plan.isExact) {
 			return candidates;
+		}
+		if (within !== undefined) {
+			candidates.andInPlace(within);
 		}
 		const passing = createRoaringBitmap();
 		const texts = index.foldedTexts();
@@ -273,9 +284,14 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 	 *
 	 * @param rule - The fuzzy rule
 	 * @param plan - Its candidate plan
+	 * @param within - The slots to keep candidates from, or `undefined` for all
 	 * @returns The candidate slots, ascending
 	 */
-	private _fuzzyCandidates(rule: FuzzySearchRule | TextSearchRule, plan: TextCandidatePlan): number[] {
+	private _fuzzyCandidates(
+		rule: FuzzySearchRule | TextSearchRule,
+		plan: TextCandidatePlan,
+		within: RoaringBitmap32 | undefined,
+	): number[] {
 		const indexes = plan.keyPaths === undefined
 			? [this._textIndexes.get(this._store, rule, DEFAULT_TEXT_FOLD)]
 			: plan.keyPaths.map((keyPath) => this._textIndexes.getForKeyPath(this._store, keyPath));
@@ -286,6 +302,9 @@ export class RuleIndexes<T> implements FieldIndexes<T> {
 
 			candidates.orInPlace(ofIndex);
 			ofIndex.dispose();
+		}
+		if (within !== undefined) {
+			candidates.andInPlace(within);
 		}
 		const slots = candidates.toArray();
 

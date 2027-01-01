@@ -50,8 +50,10 @@ export interface CompositeRuleConfig {
  * as a child of another `CompositeRule` (recursive composition).
  *
  * Per-item evaluation goes through `evaluateExpression`, the predicate-style recursive walker.
- * At the engine level, flat conjunctions are answered by the bitmap path when it is engaged
- * (`BitmapIndex.tryComputeResults`); expressions are answered by the evaluator.
+ * At the engine level, while bitmaps are engaged, a composite — registered with `addRule`, set
+ * as the expression, or built from filter groups — is answered from its children's bitmaps
+ * instead (`internals/composeBitmap`), so each child reaches the index that serves it; the
+ * answer is the evaluator's.
  */
 export class CompositeRule extends FilterRule {
 	/**

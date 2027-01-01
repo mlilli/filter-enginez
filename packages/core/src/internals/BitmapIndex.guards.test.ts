@@ -1,9 +1,9 @@
 /**
  * @remarks
  * Tests for the exactness guards around the bitmap path: {@link BitmapIndex.tryComputeResults}
- * (declines in expression mode, for a narrowed working set, for a disjunctive group and when
- * bitmaps are not engaged; otherwise equals the predicate answer), the matching declines added
- * to {@link BitmapIndex.simulateIntersection}, and {@link BitmapIndex.buildEphemeralBitmap}.
+ * (answers expression mode and disjunctive groups, declines for a narrowed working set and when
+ * bitmaps are not engaged; otherwise equals the predicate answer), the matching behavior of
+ * {@link BitmapIndex.simulateIntersection}, and {@link BitmapIndex.buildEphemeralBitmap}.
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -54,7 +54,7 @@ describe('BitmapIndex.tryComputeResults and tryCountResults', () => {
 		expect(new BitmapIndex(store, 'bitmap').tryCountResults()).toBe(store.sourceData.value.length);
 	});
 
-	it('declines in expression mode, for a narrowed working set, and for a disjunctive group', () => {
+	it('answers expression mode and a disjunctive group, and declines for a narrowed working set', () => {
 		const store = makeStore();
 		const index = new BitmapIndex(store, 'bitmap');
 
@@ -62,16 +62,23 @@ describe('BitmapIndex.tryComputeResults and tryCountResults', () => {
 			['red', new ValueRule('color', 'red')],
 			['one', new ValueRule('size', 1)],
 		]);
+		expect([...(index.tryComputeResults() ?? [])]).toEqual([]);
+
 		store.expression.value = new CompositeRule('and', []);
-		expect(index.tryComputeResults()).toBeNull();
+		expect([...(index.tryComputeResults() ?? [])]).toEqual([0, 1, 2, 3, 4, 5]);
+		store.expression.value = new CompositeRule('not', [new ValueRule('size', 4)]);
+		expect([...(index.tryComputeResults() ?? [])]).toEqual([0, 1, 2, 3, 5]);
+		expect(index.tryCountResults()).toBe(5);
 
 		store.expression.value = null;
 		store.workingSet.value = store.sourceData.value.slice(0, 3);
 		expect(index.tryComputeResults()).toBeNull();
+		expect(index.tryCountResults()).toBeNull();
 
 		store.workingSet.value = store.sourceData.value;
 		store.groups.value = [{ composition: 'or', filterIds: ['red', 'one'], id: 'g' }];
-		expect(index.tryComputeResults()).toBeNull();
+		expect([...(index.tryComputeResults() ?? [])]).toEqual([0, 1, 2, 4]);
+		expect(index.tryCountResults()).toBe(4);
 	});
 
 	it('declines when bitmaps are not engaged', () => {
@@ -89,14 +96,19 @@ describe('BitmapIndex.simulateIntersection — exactness declines', () => {
 		expect(new BitmapIndex(store, 'bitmap').simulateIntersection({ withRule: ['r', new ValueRule('size', 1)] })).toBeNull();
 	});
 
-	it('declines when the hypothetical rule joins an "or" group with a registered rule', () => {
+	it('answers a hypothetical rule that joins an "or" group with a registered rule', () => {
 		const store = makeStore();
 		const index = new BitmapIndex(store, 'bitmap');
 
 		store.rules.value = new Map<string, FilterRule>([['red', new ValueRule('color', 'red')]]);
 		store.groups.value = [{ composition: 'or', filterIds: ['red', 'one'], id: 'g' }];
 
-		expect(index.simulateIntersection({ withRule: ['one', new ValueRule('size', 1)] })).toBeNull();
+		expect(index.simulateIntersection({ withRule: ['one', new ValueRule('size', 1)] })).toEqual([
+			{ color: 'red', size: 0 },
+			{ color: 'white', size: 1 },
+			{ color: 'red', size: 2 },
+			{ color: 'red', size: 4 },
+		]);
 		expect(index.simulateIntersection({ withRule: ['other', new ValueRule('size', 2)] })).toEqual([{ color: 'red', size: 2 }]);
 	});
 });

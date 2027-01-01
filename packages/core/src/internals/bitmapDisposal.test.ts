@@ -10,6 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { RoaringBitmap32 } from './roaringBitmap.js';
 
+import { and, not, or } from '../composition/factories.js';
 import { FilterEngine } from '../FilterEngine.js';
 import { InSetofSetsRule } from '../rules/InSetofSetsRule.js';
 import { InSetRule } from '../rules/InSetRule.js';
@@ -117,7 +118,7 @@ describe('the temporary bitmaps a read makes are freed at once', () => {
 		expect(candidates[0]?.isDisposed).toBe(true);
 	});
 
-	it('frees what was joined of a text query once a word or gram of it is found nowhere', () => {
+	it('frees what was joined of a text query once a word or gram of it is found nowhere', async () => {
 		const copies = caught(Object.getPrototypeOf(createRoaringBitmap()) as RoaringBitmap32, 'clone');
 		const engine = engineOf();
 
@@ -126,20 +127,44 @@ describe('the temporary bitmaps a read makes are freed at once', () => {
 		engine.addRule('words', new TextSearchRule('text', { mode: 'tokenized', query: 'oak zzz' }));
 		expect(engine.getResultCount()).toBe(0);
 
-		// Two of the postings, and two of the intersections they were read by.
+		// Posting, answer, posting, answer: all freed but the answer kept for the current rules.
 		expect(copies).toHaveLength(4);
-		expect(copies.every((bitmap) => bitmap.isDisposed)).toBe(true);
+		expect(copies.map((bitmap) => bitmap.isDisposed)).toEqual([true, true, true, false]);
+		await engine.destroy();
+		expect(copies[3]?.isDisposed).toBe(true);
 	});
 
-	it('frees the copy a count is taken from', () => {
+	it('keeps the answer a count is taken from until the rules change, and frees it then', () => {
 		const copies = caught(Object.getPrototypeOf(createRoaringBitmap()) as RoaringBitmap32, 'clone');
 		const engine = engineOf();
 
 		engine.addRule('n', new NumericComparisonRule('n', { op: '<', value: 10 }));
 
 		expect(engine.getResultCount()).toBe(ROWS.length / 5);
+		expect([...engine.getResultIndices()]).toHaveLength(ROWS.length / 5);
 		expect(copies).toHaveLength(1);
+		expect(copies[0]?.isDisposed).toBe(false);
+
+		engine.addRule('n', new NumericComparisonRule('n', { op: '<', value: 20 }));
+
 		expect(copies[0]?.isDisposed).toBe(true);
+	});
+
+	it('frees every bitmap a composite is answered through, keeping only its own', () => {
+		const copies = caught(Object.getPrototypeOf(createRoaringBitmap()) as RoaringBitmap32, 'clone');
+		const engine = engineOf();
+		const composite = or(
+			and(new NumericComparisonRule('n', { op: '<', value: 10 }), new TextSearchRule('text', { mode: 'substring', query: 'plum' })),
+			not(new InSetRule('tags', ['a', 'c'])),
+		);
+
+		engine.addRule('composite', composite);
+		const own = engine.bitmapIndex.getBitmap('composite') as Disposable;
+
+		expect(own.size).toBe(ROWS.filter((row) => (row.n < 10 && row.text.includes('plum')) || row.tags.length === 0).length);
+		expect(copies.length).toBeGreaterThan(2);
+		expect(copies.filter((bitmap) => bitmap !== own).every((bitmap) => bitmap.isDisposed)).toBe(true);
+		expect(own.isDisposed).toBe(false);
 	});
 
 	it.each([
@@ -254,10 +279,12 @@ describe('the temporary bitmaps a read makes are freed at once', () => {
 
 		engine.simulate({ withRule: ['tags', new InSetRule('tags', ['c'])] });
 
+		// The first copy is the answer kept for the current rules; the simulation's is freed.
 		expect(intersected).toBe(1);
-		expect(copies.length).toBe(2);
-		expect(copies.every((bitmap) => bitmap.isDisposed)).toBe(true);
+		expect(copies.map((bitmap) => bitmap.isDisposed)).toEqual([false, true]);
 		expect(hypothetical).toHaveLength(1);
 		expect(hypothetical[0]?.isDisposed).toBe(true);
+		engine.clearRules();
+		expect(copies[0]?.isDisposed).toBe(true);
 	});
 });

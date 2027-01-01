@@ -25,9 +25,10 @@
  *   2. **Exclusion-graph short-circuit** (attached + ready, and the modification is a plain
  *      `withRule` in flat-map mode) → if the hypothetical rule is mutually exclusive with another
  *      active rule, return `wouldBeEmpty: true` without evaluating anything.
- *   3. **Bitmap-intersection path** (attached + ready) → compute via
- *      `BitmapIndex.simulateIntersection`, which declines anything that is not a conjunction over
- *      the source data. O(rules × bitmap-pop) — sub-linear in items.
+ *   3. **Bitmap path** (attached + ready) → compute via `BitmapIndex.simulateIntersection`, which
+ *      answers the modified expression (filter groups and `withExpression` included) from the
+ *      rules' bitmaps, and declines `withSourceData` and a working set narrower than the source
+ *      data. Sub-linear in items once the rules' bitmaps are cached.
  *   4. **Predicate-evaluator fallback** — walk the working set, evaluate each item against
  *      the modified expression (filter groups included). O(items × rules). Always correct.
  *   5. Cache the result, return.
@@ -45,10 +46,10 @@ import type {
 import type { BitmapIndex } from './BitmapIndex.js';
 import type { ExclusionGraph } from './ExclusionGraph.js';
 
-import { composeFlatExpression } from '../composition/composeFlatExpression.js';
 import { evaluateExpression } from '../composition/ExpressionEvaluator.js';
 import { LRUCache } from '../lib/LRUCache.js';
 import { type FilterRule, prepareRuleForCollection } from '../rules/FilterRule.js';
+import { simulatedExpression } from './simulatedExpression.js';
 
 /**
  * Options for `SimulationCache` construction.
@@ -139,8 +140,8 @@ export class SimulationCache<T> {
 			}
 		}
 
-		// 3. Bitmap-intersection fast path (when attached + ready); `null` means "not a
-		//    conjunction over the source data", answered by the predicate path.
+		// 3. Bitmap fast path (when attached + ready); `null` means "not over the source data",
+		//    answered by the predicate path.
 		if (this._bitmapIndex && this._bitmapIndex.isReady) {
 			const intersected = this._bitmapIndex.simulateIntersection(modification);
 
@@ -227,37 +228,7 @@ export class SimulationCache<T> {
 	 * composes the hypothetical rules with the registered filter groups, exactly as the store does.
 	 */
 	private _evaluateViaPredicate(modification: SimulationModification): T[] {
-		// Start from current state.
-		const baseRules = new Map(this._store.rules.value);
-		const baseExpression = this._store.expression.value;
-		const ignoredIds = new Set(modification.ignoreRules ?? []);
-
-		// Apply withRule / withoutRule modifications.
-		if (modification.withRule) {
-			const [ruleId, rule] = modification.withRule;
-
-			baseRules.set(ruleId, rule);
-		}
-		if (modification.withoutRule !== undefined) {
-			baseRules.delete(modification.withoutRule);
-		}
-
-		// Filter out ignored rules.
-		for (const ruleId of ignoredIds) {
-			baseRules.delete(ruleId);
-		}
-
-		// Build effective expression.
-		let effectiveExpression: FilterRule | null;
-
-		// `withExpression: null` means "as if expression mode were cleared": the flat rules apply.
-		const expression = modification.withExpression === undefined ? baseExpression : modification.withExpression;
-
-		if (expression !== null) {
-			effectiveExpression = expression;
-		} else {
-			effectiveExpression = composeFlatExpression(baseRules, this._store.groups.value);
-		}
+		const effectiveExpression = simulatedExpression(this._store, modification);
 
 		// Determine the items to evaluate against.
 		const items = modification.withSourceData !== undefined

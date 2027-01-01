@@ -2917,8 +2917,10 @@ export interface CompositeRuleConfig {
  * as a child of another `CompositeRule` (recursive composition).
  *
  * Per-item evaluation goes through `evaluateExpression`, the predicate-style recursive walker.
- * At the engine level, flat conjunctions are answered by the bitmap path when it is engaged
- * (`BitmapIndex.tryComputeResults`); expressions are answered by the evaluator.
+ * At the engine level, while bitmaps are engaged, a composite — registered with `addRule`, set
+ * as the expression, or built from filter groups — is answered from its children's bitmaps
+ * instead (`internals/composeBitmap`), so each child reaches the index that serves it; the
+ * answer is the evaluator's.
  */
 export class CompositeRule extends FilterRule {
   /**
@@ -3025,9 +3027,10 @@ export function evaluateExpression(rule: FilterRule, item: unknown): boolean {
 }
 ```
 
-The evaluator is the correctness reference and the path for every expression. For a plain conjunction — flat-map mode
-with conjunctive groups, over the full source data — results come from the bitmap layer's AND instead once it is engaged
-(§6.1), with identical answers.
+The evaluator is the correctness reference. Once the bitmap layer is engaged, every expression over the full source data
+— flat rules, filter groups, an explicit `setExpression` tree, a composite registered with `addRule` — is answered from
+bitmaps instead (§6.1, `composeBitmap`), with identical answers; the evaluator answers while bitmaps are off and for a
+narrowed working set.
 
 ### §5.3. `FilterGroup` convenience
 
@@ -3235,81 +3238,75 @@ Three layers, introduced in §1.5. This section is the implementation reference 
 <!-- prettier-ignore -->
 ```ts
 /**
- * Compute the result indices for the currently-active rule set via bitwise AND of all
- * rule bitmaps.
+ * Compute the result indices afresh from the rules' bitmaps: the effective expression (the registered
+ * rules ANDed, with filter groups folded in, or the explicit expression's tree) composed by
+ * `composeBitmap`, each registered rule's bitmap read from the cache.
  *
- * @returns A `Uint32Array` of source-data indices that pass all active rules. Returns the
- *   indices of all source data when no rules are active.
+ * @returns A `Uint32Array` of source-data indices that pass. Returns the indices of all source data
+ *   when no rule constrains them.
  */
 computeResults(): Uint32Array {
-  this._invalidateIfVersionChanged();
-
-  const rules = this._store.rules.value;
-  const items = this._store.sourceData.value;
-
-  if (rules.size === 0) {
-    // No active rules → all indices pass.
-    const all = new Uint32Array(items.length);
-
-    for (let i = 0; i < items.length; i++) {
-      all[i] = i;
-    }
-
-    return all;
-  }
-
-  const passing = this._intersectActive();
-  const slots = passing.toUint32Array();
-
-  // This call's own set: freed now, not left for the garbage collector (see `RoaringBitmap32.dispose`).
-  passing.dispose();
-
-  return this._store.slots.positionsOf(slots);
+  return this._positionsOf(true);
 }
 ```
 
-The AND is shared with `tryCountResults()`, which reads only its size:
+`tryCountResults()` reads only the answer's size, and the store's accelerator read (`tryComputeResults()`) reuses an
+answer already composed for the same expression, rules, groups and slot sequence; `computeResults()` always composes
+afresh, which is what the benchmarks time. The answer is the effective expression over the live slots — composed from
+the expression as set, or from the flat rules and groups, not from the simplified `effectiveExpression`, because
+simplifying rebuilds composites and a registered composite is found in the per-rule cache by identity:
 
 <!-- excerpt: packages/core/src/internals/BitmapIndex.ts#bitmap-intersect -->
 <!-- prettier-ignore -->
 ```ts
 /**
- * The slots passing every active rule: the AND of their bitmaps.
+ * The effective expression's passing slots, composed once per state. Composed from the expression as set,
+ * or as the flat rules and groups compose (`composeFlatExpression`), not from the store's simplified
+ * `effectiveExpression`: simplifying rebuilds composites, and a registered composite is found in the cache
+ * by identity. The answer is the same; the evaluator's empty-operand rules hold in `composeBitmap` too.
  *
+ * @param fresh - Compose afresh even when the state is unchanged
+ * @returns The index's own bitmap (read it at once), or `null` when no rule constrains the items
+ */
+private _effectiveAnswer(fresh: boolean): RoaringBitmap32 | null {
+  const store = this._store;
+  const expression = store.expression.value;
+  const rules = store.rules.value;
+  const groups = store.groups.value;
+  const { sequence } = store.slots;
+  const answer = this._answer;
+
+  if (!fresh && answer !== null && answer.expression === expression && answer.rules === rules && answer.groups === groups
+    && answer.sequence === sequence) {
+    return answer.bitmap;
+  }
+  this._dropAnswer();
+  const effective = expression ?? composeFlatExpression(rules, groups);
+
+  if (effective === null) {
+    return null;
+  }
+  const bitmap = this._answerFor(effective);
+
+  this._answer = { bitmap, expression, groups, rules, sequence };
+
+  return bitmap;
+}
+
+/**
+ * The live slots passing an expression: each registered rule's bitmap from the cache (built on first
+ * read), every other node composed (`composeBitmap`) or read from an index or a scan.
+ *
+ * @param expression - The expression
  * @returns A fresh bitmap the caller owns, and disposes
  */
-private _intersectActive(): RoaringBitmap32 {
-  const rules = this._store.rules.value;
+private _answerFor(expression: FilterRule): RoaringBitmap32 {
+  const live = this._liveSlots();
+  const passing = bitmapWithin(expression, live, this._routes(true));
 
-  // Start with a clone of the smallest bitmap (smallest-first → fastest AND chain). Bitmaps hold slots;
-  // the answer is positions, in the same order (`SourceSlots`).
-  const ruleIds = [...rules.keys()];
-  const bitmapsForRules = ruleIds.map((id) => this.getBitmap(id));
+  live.dispose();
 
-  bitmapsForRules.sort((a, b) => a.size - b.size);
-
-  const [smallest] = bitmapsForRules;
-
-  /* v8 ignore next 3 -- defensive: rules.size > 0 checked above, so `smallest` is always defined; guard keeps access type-safe */
-  if (smallest === undefined) {
-    return createRoaringBitmap();
-  }
-  const accumulator = smallest.clone();
-
-  for (let i = 1; i < bitmapsForRules.length; i++) {
-    const next = bitmapsForRules[i];
-
-    /* v8 ignore next 3 -- defensive: noUncheckedIndexedAccess guard; bitmapsForRules is dense */
-    if (next === undefined) {
-      continue;
-    }
-    accumulator.andInPlace(next);
-    if (accumulator.size === 0) {
-      break;
-    } // Short-circuit on empty intersection.
-  }
-
-  return accumulator;
+  return passing;
 }
 ```
 
@@ -3342,16 +3339,21 @@ private _invalidateIfVersionChanged(): void {
 }
 
 /**
- * Build the per-rule bitmap: read from an index when one answers the rule (`RuleIndexes`: the
- * R-tree, the text postings, the field indexes), else by predicate-evaluating each source-data
- * item against the rule, a one-time O(items) cost. The bitmap caches until invalidation.
- *
- * `CompositeRule` inputs would normally short-circuit through the predicate evaluator
- * recursively, which works but defeats the bitmap-acceleration purpose. The
- * `simulateIntersection` / `computeResults` callers only pass leaf rules into this method
- * in typical use; for completeness we still evaluate composites here (correct but slow).
+ * Build the per-rule bitmap: composed from its children's bitmaps for a `CompositeRule`
+ * (`composeBitmap`, over the live slots), else read from an index when one answers the rule
+ * (`RuleIndexes`: the R-tree, the text postings, the field indexes), else by predicate-evaluating
+ * each source-data item against the rule, a one-time O(items) cost. The bitmap caches until
+ * invalidation.
  */
 private _buildBitmapForRule(rule: FilterRule): RoaringBitmap32 {
+  if (rule instanceof CompositeRule) {
+    const live = this._liveSlots();
+    const passing = composeBitmap(rule, live, this._routes(false));
+
+    live.dispose();
+
+    return passing;
+  }
   // An index answers exactly what the scan below would, when one can (`RuleIndexes`).
   const indexed = this._indexes.bitmapFor(rule);
 
@@ -3363,23 +3365,6 @@ private _buildBitmapForRule(rule: FilterRule): RoaringBitmap32 {
   const bitmap = createRoaringBitmap();
 
   prepareRuleForCollection(rule, this._store.sourceData.value);
-  if (rule instanceof CompositeRule) {
-    // Composite — defer to predicate evaluation per item. Rare in flat-map mode; the
-    // normal arrival path for composites is `engine.setExpression(...)` which short-
-    // circuits this whole code path via the expression-mode guard in
-    // `simulateIntersection`.
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-
-      if (item !== undefined && rule.action(item, rule)) {
-        bitmap.add(i);
-      }
-    }
-
-    return bitmap;
-  }
-
-  // Leaf rule — direct predicate evaluation.
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
 
@@ -3431,13 +3416,92 @@ the same error.
 `sourceData.length >= 500` (`AUTO_BITMAP_THRESHOLD`) — below that, one predicate pass is cheaper than building bitmaps.
 `'off'` never engages.
 
+**Composites.** `composeBitmap` answers a `CompositeRule` tree from its children's bitmaps — `and` as the intersection,
+`or` as the union, `not` as the complement — inside a **domain** of slots: the live slots at the top (an emptied slot
+passes nothing, as the evaluator never sees it), and for each child only the slots its earlier siblings left undecided.
+Within one operator, cached bitmaps go first (smallest first for an `and`), then children an index answers, then nested
+composites, then children only a scan serves, so a scanned child runs its `action` only where the evaluator's own
+short-circuit would. The routes of `RuleIndexes` that confirm item by item (fuzzy candidates, substring confirmation)
+confirm only inside the domain, so a `FuzzySearchRule` nested in a saved search is searched by Fuse over its text-index
+candidates among the rows its siblings kept, never over every row. The evaluator's empty-operand rules hold: an `and`,
+`or` or `not` with no children passes everything, and `not` reads only its first child.
+
+<!-- excerpt: packages/core/src/internals/composeBitmap.ts#compose-bitmap -->
+<!-- prettier-ignore -->
+```ts
+/**
+ * The slots of `domain` passing a composite, from its children's bitmaps.
+ *
+ * @param rule - The composite
+ * @param domain - The slots to answer for, all live; not changed
+ * @param routes - Where its children's bitmaps come from
+ * @returns A fresh bitmap, a subset of `domain`, that the caller owns
+ */
+export function composeBitmap(rule: CompositeRule, domain: RoaringBitmap32, routes: BitmapRoutes): RoaringBitmap32 {
+  const { op, rules: children } = rule.config;
+
+  switch (op) {
+    case 'and':
+      return intersectChildren(children, domain, routes);
+    case 'not': {
+      const [child] = children;
+      const complement = domain.clone();
+
+      if (child !== undefined) {
+        const passing = bitmapWithin(child, domain, routes);
+
+        complement.andNotInPlace(passing);
+        passing.dispose();
+      }
+
+      return complement;
+    }
+    case 'or':
+      return children.length === 0 ? domain.clone() : uniteChildren(children, domain, routes);
+  }
+}
+
+/**
+ * The slots of `domain` passing any rule, composite or not, by the cheapest route that serves it.
+ *
+ * @param rule - The rule
+ * @param domain - The slots to answer for, all live; not changed
+ * @param routes - The routes
+ * @returns A fresh bitmap, a subset of `domain`, that the caller owns
+ */
+export function bitmapWithin(rule: FilterRule, domain: RoaringBitmap32, routes: BitmapRoutes): RoaringBitmap32 {
+  const cached = routes.registered(rule);
+
+  if (cached !== undefined) {
+    return narrowed(cached, domain);
+  }
+  if (rule instanceof CompositeRule) {
+    return composeBitmap(rule, domain, routes);
+  }
+  const indexed = routes.indexed(rule, domain);
+
+  if (indexed === null) {
+    return routes.scan(rule, domain);
+  }
+  indexed.andInPlace(domain);
+
+  return indexed;
+}
+```
+
+A composite registered with `addRule` is cached under its id like any rule, and its children get no entries of their
+own: they have no id, consumers build new child instances per query, and the expensive state — the postings, field
+indexes and R-trees — already persists. An in-place source change catches the composite's bitmap up through its `action`
+on the changed slots, as for any rule.
+
 **Where bitmaps are used.** While engaged, `tryComputeResults()` answers the store's `resultIndices`, and
 `tryCountResults()` its `resultCount` without listing them, so `getResults()`, `getResultIndices()`, `getResultCount()`
-and `computeResults()` are answered with the AND of the active rules' bitmaps, provided the engine is in flat-map mode,
-every filter group is conjunctive, and the working set is the source data (bitmaps index the source data). Otherwise it
-returns `null` and the predicate evaluator answers. `simulate()` and the exclusion graph use the same bitmaps under the
-same conditions. Each rule's bitmap is built lazily on first use and cached until that rule changes or the source data
-does; a time-travel restore or replay clears the cache before it writes the store.
+and `computeResults()` are answered from bitmaps in flat-map and expression mode alike, provided the working set is the
+source data (bitmaps index the source data). Otherwise it returns `null` and the predicate evaluator answers.
+`simulate()` composes the modified expression (`simulatedExpression`, shared with the predicate fallback) the same way,
+declining only `withSourceData`; the exclusion graph uses the same bitmaps. Each rule's bitmap is built lazily on first
+use and cached until that rule changes or the source data does; a time-travel restore or replay clears the cache before
+it writes the store.
 
 ### §6.2. R-tree spatial indexing
 
@@ -3618,8 +3682,8 @@ simulate(modification: SimulationModification): SimulationResult<T> {
     }
   }
 
-  // 3. Bitmap-intersection fast path (when attached + ready); `null` means "not a
-  //    conjunction over the source data", answered by the predicate path.
+  // 3. Bitmap fast path (when attached + ready); `null` means "not over the source data",
+  //    answered by the predicate path.
   if (this._bitmapIndex && this._bitmapIndex.isReady) {
     const intersected = this._bitmapIndex.simulateIntersection(modification);
 
@@ -7461,8 +7525,8 @@ roaring-wasm either way.
 
 | Entry                                      | Budget  |
 | ------------------------------------------ | ------- |
-| `core` (default entry)                     | 26.5 kB |
-| `core without bitmaps` (with dependencies) | 38 kB   |
+| `core` (default entry)                     | 27.5 kB |
+| `core without bitmaps` (with dependencies) | 38.5 kB |
 | `core/storage/browser`                     | 2 kB    |
 | `core/keyboard/browser`                    | 1 kB    |
 | `reactive-signals`                         | 3 kB    |

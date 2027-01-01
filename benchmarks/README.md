@@ -65,24 +65,26 @@ Each scenario declares its **applicable axes**, so degenerate cells collapse (th
 
 ## Scenarios
 
-| Scenario                 | Measures                                                            | Status |
-| ------------------------ | ------------------------------------------------------------------- | ------ |
-| `filter-intersection`    | Predicate path vs Roaring-Bitmap intersection                       | live   |
-| `simulate-per-option`    | The disable-empty-options simulate hot path                         | live   |
-| `similarity-find`        | MinHash + LSH top-k similar lookup                                  | live   |
-| `bayesian-suggest`       | Bayesian co-occurrence top-3 suggestions                            | live   |
-| `geo-radius-query`       | "Within X km of Y" — R-tree vs haversine scan                       | live   |
-| `text-search-query`      | Whole-word `allWords` via the Roaring inverted text index vs scan   | live   |
-| `substring-search-query` | Substring `tokenized` via trigram narrowing plus a match vs scan    | live   |
-| `short-search-query`     | A two-character `substring` search via its posting vs scan          | live   |
-| `value-rule-query`       | A changed set of values (`InSetRule`) via value postings vs scan    | live   |
-| `range-rule-query`       | A changed numeric band (`RangeRule`) via values in order vs scan    | live   |
-| `fuzzy-search-strict`    | Typo-tolerant search (t=0.2) — trigram candidate pre-filter vs Fuse | live   |
-| `fuzzy-search-loose`     | Default-threshold fuzzy (t=0.4) — weak bigram bound, guardrail      | live   |
-| `fuzzy-search-multikey`  | Two keys (t=0.35) — bigram and piece candidates per key vs Fuse     | live   |
-| `replay-action-log-50`   | Action-log replay of 50 actions                                     | live   |
-| `replay-action-log`      | Action-log replay of 500 actions                                    | live   |
-| `replay-action-log-5000` | Action-log replay of 5000 actions                                   | live   |
+| Scenario                     | Measures                                                            | Status |
+| ---------------------------- | ------------------------------------------------------------------- | ------ |
+| `filter-intersection`        | Predicate path vs Roaring-Bitmap intersection                       | live   |
+| `simulate-per-option`        | The disable-empty-options simulate hot path                         | live   |
+| `similarity-find`            | MinHash + LSH top-k similar lookup                                  | live   |
+| `bayesian-suggest`           | Bayesian co-occurrence top-3 suggestions                            | live   |
+| `geo-radius-query`           | "Within X km of Y" — R-tree vs haversine scan                       | live   |
+| `text-search-query`          | Whole-word `allWords` via the Roaring inverted text index vs scan   | live   |
+| `substring-search-query`     | Substring `tokenized` via trigram narrowing plus a match vs scan    | live   |
+| `short-search-query`         | A two-character `substring` search via its posting vs scan          | live   |
+| `value-rule-query`           | A changed set of values (`InSetRule`) via value postings vs scan    | live   |
+| `range-rule-query`           | A changed numeric band (`RangeRule`) via values in order vs scan    | live   |
+| `fuzzy-search-strict`        | Typo-tolerant search (t=0.2) — trigram candidate pre-filter vs Fuse | live   |
+| `fuzzy-search-loose`         | Default-threshold fuzzy (t=0.4) — weak bigram bound, guardrail      | live   |
+| `fuzzy-search-multikey`      | Two keys (t=0.35) — bigram and piece candidates per key vs Fuse     | live   |
+| `composite-fuzzy-rule`       | A saved search: two fuzzy rules nested in a composite via `addRule` | live   |
+| `composite-fuzzy-expression` | The same saved search set with `setExpression`                      | live   |
+| `replay-action-log-50`       | Action-log replay of 50 actions                                     | live   |
+| `replay-action-log`          | Action-log replay of 500 actions                                    | live   |
+| `replay-action-log-5000`     | Action-log replay of 5000 actions                                   | live   |
 
 > `filter-intersection` measures `engine.computeResults()` (the Roaring-Bitmap path) against a fresh
 > `engine.applyFiltersAndQuery({})` predicate pass — **never** the memoized `getResultIndices()`, which would read a

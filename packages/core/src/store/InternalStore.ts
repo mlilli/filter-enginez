@@ -12,9 +12,9 @@
  *
  * **Filtering.** `resultIndices` is the one source of truth for "which working-set positions
  * pass", and `results` projects through it. `resultIndices` first asks the results accelerator
- * that `FilterEngine` installs (the Roaring-Bitmap AND in `internals/BitmapIndex`); when the
- * accelerator declines — bitmaps not engaged, expression mode, a disjunctive group, or a working
- * set that differs from the source data — it runs the predicate evaluator
+ * that `FilterEngine` installs (the effective expression composed from Roaring bitmaps in
+ * `internals/BitmapIndex`); when the accelerator declines — bitmaps not engaged, or a working set
+ * that differs from the source data — it runs the predicate evaluator
  * (`composition/ExpressionEvaluator`) over the working set. Both answers are identical; the
  * accelerator only changes the cost. Either way the result is memoized by the signal graph.
  *

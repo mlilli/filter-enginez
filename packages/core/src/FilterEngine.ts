@@ -339,7 +339,7 @@ export class FilterEngine<T = unknown> {
 
 	/**
 	 * Compute the result indices afresh, bypassing the memoized `getResultIndices()` signal: the
-	 * Roaring-Bitmap AND of every active rule's bitmap when the bitmap path is engaged and exact
+	 * effective expression composed from the rules' Roaring bitmaps when the bitmap path is engaged
 	 * (see `BitmapIndex.tryComputeResults`), else a copy of the predicate-evaluated indices. The
 	 * benchmark suite measures this call.
 	 *
@@ -347,7 +347,7 @@ export class FilterEngine<T = unknown> {
 	 *   `getResultIndices()`, in a new `Uint32Array`.
 	 */
 	computeResults(): Uint32Array {
-		return this.bitmapIndex.tryComputeResults() ?? this.store.resultIndices.value.slice();
+		return this.bitmapIndex.tryComputeResults({ fresh: true }) ?? this.store.resultIndices.value.slice();
 	}
 
 	/**
