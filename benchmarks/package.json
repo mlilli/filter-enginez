@@ -18,7 +18,7 @@
     "@filter-enginez/core": "workspace:^",
     "@filter-enginez/eslint": "workspace:^",
     "@filter-enginez/mock-data": "workspace:^",
-    "tinybench": "^6.2.5",
+    "tinybench": "^6.2.6",
     "tsx": "^4.23.16"
   }
 }
